@@ -135,10 +135,11 @@
             </div>
           </div>
         </div>
-        <div class="flex justify-center">
-          <button type="button" onclick="submitStep1AndGoStep2()" class="px-7 py-3 rounded-2xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 shadow-sm">
+        <div class="flex flex-col items-center gap-2">
+          <button type="button" id="btn-step1-submit-next" onclick="submitStep1AndGoStep2()" class="px-7 py-3 rounded-2xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 shadow-sm">
             提出してペアと共有し，STEP 2（違いの登録）へ進む →
           </button>
+          <p id="step1-gate-status" class="text-xs text-slate-600 text-center font-medium"></p>
         </div>
       </section>
 
@@ -503,6 +504,7 @@
 
     const CODE_GS_TEXT = `const SHEET_PAIRS = 'ペア設定';
 const SHEET_SUBMISSIONS = '提出データ';
+const SHEET_SUBMIT_FLAGS = '提出フラグ';
 const SHEET_DIFFS = '違い共有';
 const SHEET_REPORTS = '共有レポート提出';
 
@@ -551,10 +553,33 @@ function latestObsByStudent_(studentId) {
   const rows = sh.getDataRange().getValues().slice(1);
   for (let i = rows.length - 1; i >= 0; i--) {
     if (String(rows[i][1] || '').trim() === targetId) {
-      try { return JSON.parse(rows[i][4] || '{}'); } catch (e) { return {}; }
+      try {
+        const parsed = JSON.parse(rows[i][4] || '{}');
+        if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) return parsed;
+      } catch (e) {}
     }
   }
   return {};
+}
+
+function hasSubmittedFlag_(studentId, pairKey) {
+  const targetId = String(studentId || '').trim();
+  if (!targetId) return false;
+  const fsh = getOrCreateSheet_(SHEET_SUBMIT_FLAGS, ['日時', '個人番号', 'ペアキー', '担当種', '提出済み']);
+  const frows = fsh.getDataRange().getValues().slice(1);
+  for (let i = frows.length - 1; i >= 0; i--) {
+    const rowId = String(frows[i][1] || '').trim();
+    const rowPairKey = String(frows[i][2] || '').trim();
+    if (rowId === targetId && (!pairKey || !rowPairKey || rowPairKey === pairKey)) {
+      return Boolean(frows[i][4]);
+    }
+  }
+  const sh = getOrCreateSheet_(SHEET_SUBMISSIONS, ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
+  const rows = sh.getDataRange().getValues().slice(1);
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (String(rows[i][1] || '').trim() === targetId) return true;
+  }
+  return false;
 }
 
 function latestDiffByPairKey_(pairKey) {
@@ -589,7 +614,11 @@ function doGet(e) {
     const aqObs = pairInfo.found ? latestObsByStudent_(pairInfo.aqId) : {};
     const teObs = pairInfo.found ? latestObsByStudent_(pairInfo.teId) : {};
     const hypotheses = pairInfo.found ? latestDiffByPairKey_(pairInfo.pairKey) : {};
-    return jsonOut_({ ok: true, studentId, pair: pairInfo, observations: { aquatic: aqObs, terrestrial: teObs }, hypotheses });
+    const submitted = {
+      aquatic: pairInfo.found ? hasSubmittedFlag_(pairInfo.aqId, pairInfo.pairKey) : false,
+      terrestrial: pairInfo.found ? hasSubmittedFlag_(pairInfo.teId, pairInfo.pairKey) : false
+    };
+    return jsonOut_({ ok: true, studentId, pair: pairInfo, submitted, observations: { aquatic: aqObs, terrestrial: teObs }, hypotheses });
   }
   if (action === 'getReports') {
     const sh = getOrCreateSheet_(SHEET_REPORTS, ['提出日時', '個人番号', 'ペア番号', 'データ(JSON)']);
@@ -630,8 +659,11 @@ function doPost(e) {
       const info = resolvePair_(payload.studentId);
       const role = info.found ? info.role : (payload.role || 'aquatic');
       const partnerId = info.found ? info.partnerId : (payload.partnerId || 'ペア未設定');
+      const pairKey = info.found ? info.pairKey : '';
       const sh = getOrCreateSheet_(SHEET_SUBMISSIONS, ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
       sh.appendRow([new Date(), payload.studentId || '', partnerId, role, JSON.stringify(payload.observations || {})]);
+      const fsh = getOrCreateSheet_(SHEET_SUBMIT_FLAGS, ['日時', '個人番号', 'ペアキー', '担当種', '提出済み']);
+      fsh.appendRow([new Date(), payload.studentId || '', pairKey, role, true]);
       if (info.found) {
         const psh = getOrCreateSheet_(pairSheetName_(info.aqId, info.teId), ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
         psh.appendRow([new Date(), payload.studentId || '', partnerId, role, JSON.stringify(payload.observations || {})]);
@@ -661,6 +693,8 @@ function doPost(e) {
     let currentComparePart = 'star1';
     let isDiffEditingLocked = false;
     let partnerPollTimer = null;
+    let step1GateTimer = null;
+    let pairSubmittedStatus = { aquatic: false, terrestrial: false };
     let modalContext = { part: 'star1', tempImage: null, tempTags: [], tempTransform: { rotate: 0, flipX: false } };
 
     const GAS_URL_STORAGE_KEY = 'isopod_saved_gas_url_v1';
@@ -674,6 +708,68 @@ function doPost(e) {
 
     function normalizeStudentId_(raw) {
       return String(raw || '').normalize('NFKC').replace(/\s+/g, '').trim();
+    }
+
+    function hasAnyObs_(obj) {
+      return Boolean(obj && typeof obj === 'object' && Object.keys(obj).length > 0);
+    }
+
+    function isBothPairSubmitted_() {
+      if (!appState.session.partnerId || appState.session.partnerId === 'ペア未設定' || !appState.session.pairKey) {
+        return false;
+      }
+      return Boolean(pairSubmittedStatus.aquatic && pairSubmittedStatus.terrestrial);
+    }
+
+    function updateStep2GateUI_() {
+      const bothReady = isBothPairSubmitted_();
+      const tab2 = document.getElementById('tab-step-2');
+      const submitBtn = document.getElementById('btn-step1-submit-next');
+      const gateMsg = document.getElementById('step1-gate-status');
+
+      if (tab2) {
+        tab2.disabled = !bothReady;
+        tab2.classList.toggle('opacity-50', !bothReady);
+        tab2.classList.toggle('cursor-not-allowed', !bothReady);
+      }
+      if (gateMsg) {
+        if (!appState.session.pairKey) {
+          gateMsg.textContent = 'ペア未設定のため STEP 2 には進れません（教員のペア登録を確認してください）。';
+        } else if (bothReady) {
+          gateMsg.textContent = '✅ ペア両方の提出を確認しました。STEP 2 に進めます。';
+        } else {
+          const aqDone = pairSubmittedStatus.aquatic ? '済' : '未';
+          const teDone = pairSubmittedStatus.terrestrial ? '済' : '未';
+          gateMsg.textContent = `⏳ ペア両方の提出待ち（水生：${aqDone} ／ 陸生：${teDone}）。両方そろうと STEP 2 が解放されます。`;
+        }
+      }
+      if (submitBtn) {
+        submitBtn.textContent = bothReady
+          ? '提出完了（両方そろっています）→ STEP 2 へ進む'
+          : '提出してペアの完了を待つ（両方そろうと STEP 2 へ）';
+      }
+    }
+
+    function stopStep1GatePolling_() {
+      if (step1GateTimer) { clearInterval(step1GateTimer); step1GateTimer = null; }
+    }
+
+    function startStep1GatePolling_() {
+      stopStep1GatePolling_();
+      if (!appState.session.pairKey) return;
+      step1GateTimer = setInterval(async () => {
+        const step1 = document.getElementById('section-step-1');
+        if (!step1 || step1.classList.contains('hidden')) {
+          stopStep1GatePolling_();
+          return;
+        }
+        await syncPairDataFromGas(false);
+        updateStep2GateUI_();
+        if (isBothPairSubmitted_()) {
+          stopStep1GatePolling_();
+          showToast('ペア両方の提出が確認できました！STEP 2 へ進めます', 'success');
+        }
+      }, 4000);
     }
 
     function hydrateGasSecretTab() {
@@ -751,6 +847,8 @@ function doPost(e) {
 
     function resetStudentLocalState() {
       stopPartnerPolling();
+      stopStep1GatePolling_();
+      pairSubmittedStatus = { aquatic: false, terrestrial: false };
       isDiffEditingLocked = false;
       currentComparePart = 'star1';
 
@@ -770,6 +868,7 @@ function doPost(e) {
       if (diffInput) diffInput.value = '';
 
       updatePartnerWaitingUI(false);
+      updateStep2GateUI_();
       document.getElementById('diff-editor-panel')?.classList.add('hidden');
       document.getElementById('diff-editor-hint')?.classList.remove('hidden');
       closePartModal();
@@ -972,6 +1071,7 @@ function doPost(e) {
       document.getElementById('svg-aquatic').classList.toggle('hidden', !isAq);
       document.getElementById('svg-terrestrial').classList.toggle('hidden', isAq);
       updateProgressUI();
+      updateStep2GateUI_();
       setActiveStep(step);
     }
 
@@ -1006,6 +1106,10 @@ function doPost(e) {
         appState.session = s;
         appState.observations = saved.observations || { aquatic: {}, terrestrial: {} };
         appState.hypotheses = saved.hypotheses || {};
+        pairSubmittedStatus = {
+          aquatic: hasAnyObs_(appState.observations.aquatic),
+          terrestrial: hasAnyObs_(appState.observations.terrestrial)
+        };
         enterApp(saved.activeStep || 1);
       } catch (e) {
         clearAllStudentCaches();
@@ -1139,11 +1243,18 @@ function doPost(e) {
       const gasUrl = loadGasUrl();
 
       if (!appState.session.partnerId || appState.session.partnerId === 'ペア未設定' || !appState.session.pairKey) {
+        pairSubmittedStatus = { aquatic: false, terrestrial: false };
+        updateStep2GateUI_();
         updatePartnerWaitingUI(false);
         return false;
       }
       if (!gasUrl || !studentId) {
-        const localHasPartner = Object.keys(appState.observations[partnerRole] || {}).length > 0;
+        const localHasPartner = hasAnyObs_(appState.observations[partnerRole]);
+        pairSubmittedStatus = {
+          aquatic: hasAnyObs_(appState.observations.aquatic),
+          terrestrial: hasAnyObs_(appState.observations.terrestrial)
+        };
+        updateStep2GateUI_();
         updatePartnerWaitingUI(!localHasPartner);
         return localHasPartner;
       }
@@ -1158,28 +1269,45 @@ function doPost(e) {
           }
           const serverObs = json.observations || {};
           const myRole = appState.session.role || 'aquatic';
-          if (serverObs.aquatic && Object.keys(serverObs.aquatic).length) {
+          if (hasAnyObs_(serverObs.aquatic)) {
             appState.observations.aquatic = myRole === 'aquatic'
               ? { ...serverObs.aquatic, ...appState.observations.aquatic }
               : serverObs.aquatic;
           }
-          if (serverObs.terrestrial && Object.keys(serverObs.terrestrial).length) {
+          if (hasAnyObs_(serverObs.terrestrial)) {
             appState.observations.terrestrial = myRole === 'terrestrial'
               ? { ...serverObs.terrestrial, ...appState.observations.terrestrial }
               : serverObs.terrestrial;
           }
-          if (json.hypotheses && Object.keys(json.hypotheses).length) {
+          if (hasAnyObs_(json.hypotheses)) {
             appState.hypotheses = { ...json.hypotheses, ...appState.hypotheses };
           }
+          if (json.submitted) {
+            pairSubmittedStatus = {
+              aquatic: Boolean(json.submitted.aquatic),
+              terrestrial: Boolean(json.submitted.terrestrial)
+            };
+          } else {
+            pairSubmittedStatus = {
+              aquatic: hasAnyObs_(appState.observations.aquatic),
+              terrestrial: hasAnyObs_(appState.observations.terrestrial)
+            };
+          }
           saveAppState();
-          const hasPartner = Object.keys(appState.observations[partnerRole] || {}).length > 0;
+          updateStep2GateUI_();
+          const hasPartner = hasAnyObs_(appState.observations[partnerRole]);
           updatePartnerWaitingUI(!hasPartner);
           if (showFeedback) showToast('GASとペアデータを同期しました', 'success');
           return hasPartner;
         }
       } catch (e) {}
 
-      const localHasPartner = Object.keys(appState.observations[partnerRole] || {}).length > 0;
+      const localHasPartner = hasAnyObs_(appState.observations[partnerRole]);
+      pairSubmittedStatus = {
+        aquatic: hasAnyObs_(appState.observations.aquatic),
+        terrestrial: hasAnyObs_(appState.observations.terrestrial)
+      };
+      updateStep2GateUI_();
       updatePartnerWaitingUI(!localHasPartner);
       if (showFeedback) showToast('GASからの同期に失敗しました', 'error');
       return localHasPartner;
@@ -1238,6 +1366,12 @@ function doPost(e) {
     }
 
     function setActiveStep(step) {
+      if (step >= 2 && !isBothPairSubmitted_()) {
+        updateStep2GateUI_();
+        startStep1GatePolling_();
+        showToast('ペア両方の STEP 1 提出が確認できるまで STEP 2 へは進れません', 'info');
+        return;
+      }
       if (step !== 2) stopPartnerPolling();
       [1, 2, 3, 4].forEach(n => {
         const s = document.getElementById(`section-step-${n}`);
@@ -1251,6 +1385,8 @@ function doPost(e) {
           t.className = 'flex-1 py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 text-center';
         }
       });
+      if (step === 1) { updateStep2GateUI_(); startStep1GatePolling_(); }
+      else { stopStep1GatePolling_(); }
       if (step === 2) { renderCompareBoard(); startPartnerPolling(); }
       if (step === 3) renderStep3Board();
       if (step === 4) renderStep4Board();
@@ -1269,8 +1405,17 @@ function doPost(e) {
         role,
         observations: obs
       });
-      showToast(res.ok ? `観察記録（${count}部位）をGASへ送信しました！` : `観察記録（${count}部位）を共有しました（GAS未連携）`, 'success');
-      setActiveStep(2);
+      pairSubmittedStatus[role] = true;
+      await new Promise(r => setTimeout(r, 1200));
+      await syncPairDataFromGas(false);
+      if (isBothPairSubmitted_()) {
+        showToast(res.ok ? `観察記録（${count}部位）をGASへ送信しました！STEP 2 へ進みます` : `観察記録（${count}部位）を共有しました（GAS未連携）`, 'success');
+        setActiveStep(2);
+      } else {
+        updateStep2GateUI_();
+        startStep1GatePolling_();
+        showToast('自分の提出を送信しました。ペア両方の提出が確認でき次第 STEP 2 が解放されます', 'info');
+      }
     }
 
     function renderCompareBoard() {
