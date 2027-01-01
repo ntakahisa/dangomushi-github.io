@@ -1,263 +1,303 @@
 <!DOCTYPE html>
 <html lang="ja">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>等脚類水陸比較ボード（完成版・A/Bテストログイン対応）</title>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>等脚類 水陸比較マトリクス＆仮説検証ボード</title>
   <script src="https://cdn.tailwindcss.com"></script>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: { sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'] },
+          colors: { paper: '#F8F9FA', ink: '#1E293B' }
+        }
+      }
+    };
+  </script>
   <style>
-    body {
-      font-family: 'Inter', 'Noto Sans JP', sans-serif;
-      background-color: #f8fafc;
-      color: #0f172a;
+    .hotspot-group { cursor: pointer; }
+    .hotspot-hitarea { fill: transparent; pointer-events: all; }
+    .hotspot-decorative { pointer-events: none; }
+    .hotspot-outline { transition: fill 0.15s ease, stroke 0.15s ease, stroke-width 0.15s ease, filter 0.15s ease; }
+    #svg-aquatic .hotspot-group:hover .hotspot-outline {
+      fill: #BAE6FD; stroke: #0369A1; stroke-width: 2.3px;
+      filter: drop-shadow(0 0 4px rgba(2, 132, 199, 0.45));
     }
-    .hotspot-group {
-      cursor: pointer;
-      transition: transform 0.15s ease, filter 0.15s ease;
+    #svg-terrestrial .hotspot-group:hover .hotspot-outline {
+      fill: #FDE68A; stroke: #B45309; stroke-width: 2.3px;
+      filter: drop-shadow(0 0 4px rgba(217, 119, 6, 0.45));
     }
-    .hotspot-group:hover {
-      filter: drop-shadow(0 2px 6px rgba(14, 165, 233, 0.45));
+    .hotspot-group:hover .hotspot-outline {
+      fill: #C7D2FE; stroke: #4338CA; stroke-width: 2.3px;
+      filter: drop-shadow(0 0 4px rgba(79, 70, 229, 0.45));
     }
-    .hotspot-group.has-diff circle,
-    .hotspot-group.has-diff ellipse,
-    .hotspot-group.has-diff path {
-      stroke: #e11d48 !important;
-      stroke-width: 3 !important;
+    .hotspot-group.has-diff .hotspot-outline {
+      fill: #FCA5A5 !important; stroke: #DC2626 !important; stroke-width: 2.6px !important;
+      filter: drop-shadow(0 0 5px rgba(220, 38, 38, 0.55));
     }
-    .step-tab.active {
-      background-color: #0f172a;
-      color: #ffffff;
-      border-color: #0f172a;
-    }
-    .drag-active {
-      border-color: #0284c7 !important;
-      background-color: #e0f2fe !important;
+    .hotspot-group.has-diff .hotspot-label {
+      fill: #DC2626 !important;
     }
   </style>
 </head>
-<body class="min-h-screen flex flex-col">
+<body class="bg-paper text-ink min-h-screen flex flex-col antialiased">
 
-  <!-- Toast Container -->
-  <div id="toast-container" class="fixed bottom-4 right-4 z-[999] flex flex-col gap-2 pointer-events-none"></div>
+  <!-- 追従ツールチップ -->
+  <div id="hover-tooltip" class="fixed z-50 pointer-events-none hidden px-3 py-1.5 rounded-xl bg-slate-900/95 text-white text-xs shadow-lg border border-slate-700">
+    <div class="font-bold" id="tooltip-title"></div>
+    <div class="text-[11px] text-slate-300 mt-0.5">クリックして写真・観察メモを登録</div>
+  </div>
 
-  <!-- Tooltip -->
-  <div id="part-tooltip" class="fixed z-50 hidden pointer-events-none px-2.5 py-1.5 rounded-lg bg-slate-900 text-white text-[11px] font-bold shadow-lg"></div>
+  <!-- トースト通知 -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-[80] flex flex-col gap-2 pointer-events-none"></div>
 
-  <!-- Login Screen -->
-  <div id="login-screen" class="relative min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-sky-50 via-white to-amber-50">
-    <!-- Top-Right Teacher Button -->
-    <button type="button" onclick="openTeacherPasswordModal()"
-      class="absolute top-4 right-4 px-3.5 py-2 rounded-xl border border-slate-200 bg-white/90 hover:bg-slate-100 text-slate-700 text-xs font-bold shadow-sm transition">
-      🔒 教員用ページ
-    </button>
-
-    <div class="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200 p-6 sm:p-8 space-y-6">
-      <div class="text-center space-y-2">
-        <div class="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-slate-900 text-white text-2xl shadow-md">🦐</div>
-        <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900">等脚類 水陸比較ボード</h1>
-        <p class="text-xs text-slate-500">イソコツブムシ（水生） × オカダンゴムシ（陸生）</p>
-      </div>
-
-      <div class="space-y-3">
-        <label for="login-student-id" class="block text-xs font-bold text-slate-700">個人番号を入力してスタート</label>
-        <input type="text" id="login-student-id" placeholder="例：2301"
-          class="w-full rounded-xl border border-slate-300 px-4 py-3 text-sm font-semibold outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100" />
-        <button type="button" onclick="loginByStudentId()"
-          class="w-full py-3 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-sm font-bold shadow-sm transition">
-          はじめる →
+  <!-- ログイン画面 -->
+  <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-slate-100 via-sky-50/40 to-amber-50/40">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-xl border border-slate-200 overflow-hidden">
+      <div class="bg-slate-900 px-6 py-5 text-white flex items-center justify-between">
+        <div>
+          <span class="px-2 py-0.5 rounded bg-sky-500/20 text-sky-300 border border-sky-400/30 text-[10px] font-bold">高等学校「生物」</span>
+          <h1 class="text-base font-bold mt-1">等脚類 水陸比較マトリクス＆仮説検証ボード</h1>
+        </div>
+        <button type="button" onclick="openTeacherPasswordModal()" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold shrink-0">
+          🔒 教員用
         </button>
+      </div>
+      <div class="p-6 space-y-5">
+        <div class="space-y-2">
+          <label for="setup-my-id" class="block text-xs font-bold text-slate-700">個人番号を入力して始める</label>
+          <div class="flex gap-2">
+            <input type="text" id="setup-my-id" placeholder="例：2301（テスト時は A または B）"
+              onkeydown="if(event.key==='Enter') loginByStudentId()"
+              class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100">
+            <button type="button" onclick="loginByStudentId()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 shrink-0">
+              始める
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   </div>
 
-  <!-- Main App -->
-  <div id="main-app" class="hidden min-h-screen flex flex-col">
-    <!-- Header -->
-    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
-      <div class="max-w-6xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-        <div class="flex items-center gap-3">
-          <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center text-lg">🦐</div>
-          <div>
-            <h1 class="text-sm sm:text-base font-extrabold text-slate-900 leading-tight">等脚類 水陸比較ボード</h1>
-            <div class="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-              <span id="header-user-badge" class="font-bold text-slate-800"></span>
-              <span>⇄</span>
-              <span id="header-partner-badge" class="text-slate-500"></span>
-              <span id="header-role-badge" class="px-2 py-0.5 rounded-full text-[10px] font-bold"></span>
-            </div>
+  <!-- アプリ本体 -->
+  <div id="app-shell" class="hidden min-h-screen flex flex-col">
+    <!-- ヘッダー -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
+        <div class="flex items-center gap-3 min-w-0">
+          <div id="header-role-icon" class="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0 font-bold text-sm">水</div>
+          <div class="min-w-0">
+            <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate">等脚類 水陸比較マトリクス＆仮説検証ボード</h1>
+            <p id="header-session-info" class="text-[11px] text-slate-500 truncate">ログイン中：A ⇄ B</p>
           </div>
         </div>
-        <div class="flex items-center gap-2">
-          <button type="button" onclick="openTeacherPasswordModal()"
-            class="px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-bold">
+        <div class="flex items-center gap-2 shrink-0">
+          <span id="role-progress-badge" class="hidden sm:inline-block px-3 py-1 rounded-full text-xs font-bold bg-sky-50 text-sky-700 border border-sky-200">0 / 15 部位</span>
+          <button type="button" onclick="openTeacherPasswordModal()" class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-200">
             🔒 教員用
           </button>
-          <button type="button" onclick="logoutToLogin()"
-            class="px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">
+          <button type="button" onclick="logoutToLogin()" class="px-3 py-1.5 rounded-xl bg-white hover:bg-rose-50 text-rose-600 text-xs font-bold border border-rose-200">
             ログアウト
           </button>
         </div>
       </div>
-
-      <!-- Step Tabs -->
-      <div class="max-w-6xl mx-auto px-4 pb-2.5 flex gap-2 overflow-x-auto">
-        <button type="button" data-step="1" onclick="setActiveStep(1)" class="step-tab px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold whitespace-nowrap">STEP 1：観察・登録</button>
-        <button type="button" data-step="2" onclick="setActiveStep(2)" class="step-tab px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold whitespace-nowrap">STEP 2：ペア比較</button>
-        <button type="button" data-step="3" onclick="setActiveStep(3)" class="step-tab px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold whitespace-nowrap">STEP 3：違いの仮説</button>
-        <button type="button" data-step="4" onclick="setActiveStep(4)" class="step-tab px-3.5 py-1.5 rounded-xl border border-slate-200 bg-white text-slate-600 text-xs font-bold whitespace-nowrap">STEP 4：提出・PNG保存</button>
-      </div>
     </header>
 
-    <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-5 space-y-5">
+    <!-- メインコンテンツ -->
+    <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
+      <!-- ステップタブ -->
+      <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-white rounded-2xl p-1.5 border border-slate-200 shadow-xs">
+        <button type="button" id="tab-step-1" onclick="setActiveStep(1)" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-slate-900 text-white text-center">STEP 1：観察記録</button>
+        <button type="button" id="tab-step-2" onclick="setActiveStep(2)" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 text-center">STEP 2：違いを登録</button>
+        <button type="button" id="tab-step-3" onclick="setActiveStep(3)" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 text-center">STEP 3：違いの考察</button>
+        <button type="button" id="tab-step-4" onclick="setActiveStep(4)" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 text-center">STEP 4：レポート提出</button>
+      </div>
+
       <!-- STEP 1 -->
-      <section id="step-panel-1" class="space-y-4">
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
-          <div>
-            <h2 class="text-base font-bold text-slate-900">STEP 1：自分の担当種の5部位を観察・登録しよう</h2>
-            <p class="text-xs text-slate-500 mt-0.5">下の部位ボタンを押すか、図の丸印をクリックして写真（ドラッグ＆ドロップ可）とメモを登録してください。</p>
+      <section id="section-step-1" class="space-y-4">
+        <div class="bg-white rounded-2xl border-2 border-sky-200 shadow-sm overflow-hidden" id="step1-card">
+          <div id="step1-card-header" class="px-5 py-3.5 bg-sky-50 border-b border-sky-200 flex items-center justify-between gap-2">
+            <div>
+              <span id="step1-role-label" class="text-[11px] font-bold text-sky-700">水生（海産・汽水）</span>
+              <h2 id="step1-title" class="text-base font-bold text-slate-900">コツブムシ 腹面基本体制図</h2>
+            </div>
+            <span class="text-xs text-slate-700 bg-white px-3 py-1 rounded-lg border border-slate-200 font-medium hidden sm:inline">各付属肢をクリックして記録</span>
           </div>
-          <div class="flex items-center gap-3">
-            <span id="step1-progress-badge" class="px-3 py-1 rounded-full bg-slate-100 text-slate-700 text-xs font-bold">0 / 5 部位</span>
-            <button type="button" onclick="submitStep1AndGoStep2()"
-              class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs sm:text-sm font-bold shadow-sm transition">
-              保存して STEP 2へ進む →
-            </button>
+          <div class="p-6 flex flex-col items-center">
+            <svg id="svg-aquatic" viewBox="0 0 410 510" class="w-full max-w-[400px] h-auto select-none"></svg>
+            <svg id="svg-terrestrial" viewBox="0 0 410 510" class="hidden w-full max-w-[400px] h-auto select-none"></svg>
+            <div class="mt-3 flex flex-wrap justify-center gap-4 text-xs font-medium text-slate-700">
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#FFEDD5] border border-slate-400"></span>頭部</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#DCFCE7] border border-slate-400"></span>胸部（7節）</span>
+              <span id="step1-legend-abd" class="inline-flex items-center gap-1.5"><span class="w-3 h-3 rounded-sm bg-[#F3E8FF] border border-slate-400"></span>腹尾部（腹節境界は点線）</span>
+            </div>
           </div>
         </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3" id="step1-parts-grid"></div>
+        <div class="flex justify-center">
+          <button type="button" onclick="submitStep1AndGoStep2()" class="px-7 py-3 rounded-2xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 shadow-sm">
+            提出してペアと共有し，STEP 2（違いの登録）へ進む →
+          </button>
+        </div>
       </section>
 
       <!-- STEP 2 -->
-      <section id="step-panel-2" class="hidden space-y-4">
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+      <section id="section-step-2" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
           <div>
-            <h2 class="text-base font-bold text-slate-900">STEP 2：水生（左）と陸生（右）を比べて違いを見つけよう</h2>
-            <p class="text-xs text-slate-500 mt-0.5">違いが見つかった部位は「違いあり」をチェックしてSTEP 3へ進みましょう。</p>
+            <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-rose-600 text-white mr-1.5">STEP 2</span>
+            <h2 class="inline text-sm font-bold text-slate-900">形態的な違いを判定・登録</h2>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="setActiveStep(1)" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">← STEP 1</button>
-            <button type="button" onclick="setActiveStep(3)" class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">STEP 3（仮説）へ →</button>
+          <button type="button" onclick="setActiveStep(1)" class="text-xs text-slate-600 hover:text-slate-900 underline">← STEP 1に戻る</button>
+        </div>
+
+        <!-- ペア待機ステータスバナー -->
+        <div id="partner-waiting-banner" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-amber-900">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
+          <span>まだペアが終わってないよ（3秒ごとに自動でGASへ確認中...）</span>
+        </div>
+
+        <div id="compare-side-view" class="relative grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+          <svg id="compare-connector-svg" class="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-30 overflow-visible" aria-hidden="true">
+            <path id="connector-line-aquatic" fill="none" stroke="#0284C7" stroke-width="2.2" stroke-linecap="round" />
+            <circle id="connector-dot-aquatic" r="4.5" fill="#0284C7" stroke="#FFFFFF" stroke-width="1.5" />
+            <path id="connector-line-terrestrial" fill="none" stroke="#D97706" stroke-width="2.2" stroke-linecap="round" />
+            <circle id="connector-dot-terrestrial" r="4.5" fill="#D97706" stroke="#FFFFFF" stroke-width="1.5" />
+          </svg>
+
+          <div id="compare-card-aquatic" class="relative z-20 lg:col-span-4 rounded-xl border-2 border-sky-200 bg-sky-50/40 p-3 space-y-2 shadow-sm">
+            <div>
+              <span class="text-[11px] font-bold text-sky-800 block">コツブムシ（水生）</span>
+              <span id="compare-aquatic-part-name" class="text-sm font-bold text-slate-900">第1触角</span>
+            </div>
+            <div id="compare-aquatic-img-box" class="h-28 bg-white rounded-lg border border-sky-100 flex items-center justify-center overflow-hidden text-xs text-slate-400">未登録</div>
+            <div id="compare-aquatic-tags" class="flex flex-wrap gap-1"></div>
+            <p id="compare-aquatic-note" class="text-[11px] text-slate-600 bg-white/90 p-2 rounded-lg border border-sky-100 min-h-[40px]"></p>
+          </div>
+
+          <div class="lg:col-span-4 bg-slate-50/80 rounded-2xl border border-slate-200 p-2 flex flex-col items-center z-20">
+            <div class="text-[10px] font-bold text-slate-600 mb-1">左：コツブムシ（反転） ｜ 右：ダンゴムシ</div>
+            <svg id="svg-compare-merged" viewBox="0 0 460 510" class="w-full max-w-[280px] h-auto select-none"></svg>
+          </div>
+
+          <div id="compare-card-terrestrial" class="relative z-20 lg:col-span-4 rounded-xl border-2 border-amber-200 bg-amber-50/40 p-3 space-y-2 shadow-sm">
+            <div>
+              <span class="text-[11px] font-bold text-amber-800 block">オカダンゴムシ（陸生）</span>
+              <span id="compare-terrestrial-part-name" class="text-sm font-bold text-slate-900">第1触角</span>
+            </div>
+            <div id="compare-terrestrial-img-box" class="h-28 bg-white rounded-lg border border-amber-100 flex items-center justify-center overflow-hidden text-xs text-slate-400">未登録</div>
+            <div id="compare-terrestrial-tags" class="flex flex-wrap gap-1"></div>
+            <p id="compare-terrestrial-note" class="text-[11px] text-slate-600 bg-white/90 p-2 rounded-lg border border-amber-100 min-h-[40px]"></p>
           </div>
         </div>
 
-        <!-- Partner Waiting Banner -->
-        <div id="partner-waiting-banner" class="hidden rounded-2xl border-2 border-amber-300 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-amber-900 shadow-sm">
-          <div class="flex items-center gap-2.5 text-sm font-bold">
-            <span class="text-lg">⏳</span>
-            <span>まだペアが終わってないよ（3秒ごとに自動でGASへ確認中...）</span>
-          </div>
-          <span class="text-[11px] font-mono bg-white border border-amber-200 px-2 py-0.5 rounded-full">自動更新中</span>
+        <div id="diff-editor-hint" class="bg-slate-50 rounded-xl border border-dashed border-slate-300 px-4 py-2.5 text-center text-xs text-slate-600">
+          中央の合体図の付属肢に<strong>カーソルを合わせる</strong>と両側の記録が表示され，<strong>クリック</strong>すると「違いがある／ない」を登録できます。
         </div>
 
-        <div id="step2-compare-list" class="space-y-4"></div>
+        <div id="diff-editor-panel" class="hidden bg-slate-50 rounded-xl border-2 border-indigo-400 p-4 space-y-3 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">選択固定中</span>
+              <h3 class="text-sm font-bold text-slate-900">違いの判定：<span id="diff-editor-part-label">第1触角</span></h3>
+            </div>
+            <div class="inline-flex rounded-xl bg-white p-1 border border-slate-300 gap-1">
+              <button type="button" id="btn-diff-yes" onclick="setPartHasDiff(true)" class="px-3.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-rose-50 hover:text-rose-700">違いがある</button>
+              <button type="button" id="btn-diff-no" onclick="setPartHasDiff(false)" class="px-3.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100">違いがない</button>
+            </div>
+          </div>
+          <textarea id="input-diff-fact" rows="2" placeholder="形態的な違い（観察した事実）を記入..."
+            class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-rose-500"></textarea>
+          <div class="flex justify-end gap-2">
+            <button type="button" onclick="cancelDiffEdit()" class="px-4 py-1.5 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-100">キャンセル</button>
+            <button type="button" onclick="commitDiffEdit()" class="px-4 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">違いを登録する</button>
+          </div>
+        </div>
+
+        <div class="flex justify-end">
+          <button type="button" onclick="setActiveStep(3)" class="px-6 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-bold hover:bg-slate-800">
+            STEP 3（違いの考察）へ進む →
+          </button>
+        </div>
       </section>
 
       <!-- STEP 3 -->
-      <section id="step-panel-3" class="hidden space-y-4">
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+      <section id="section-step-3" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
           <div>
-            <h2 class="text-base font-bold text-slate-900">STEP 3：違いがある付属肢の理由を考えよう</h2>
-            <p class="text-xs text-slate-500 mt-0.5">赤く光っている部位について、環境の違いと関係づけて仮説を入力してください。</p>
+            <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-indigo-600 text-white mr-1.5">STEP 3</span>
+            <h2 class="inline text-sm font-bold text-slate-900">違いがある付属肢のみの考察（中央モデル＋引き出し線）</h2>
           </div>
-          <div class="flex items-center gap-2">
-            <button type="button" onclick="setActiveStep(2)" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">← STEP 2</button>
-            <button type="button" onclick="setActiveStep(4)" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">STEP 4（提出・PNG保存）へ →</button>
-          </div>
+          <button type="button" onclick="setActiveStep(2)" class="text-xs text-slate-600 hover:text-slate-900 underline">← STEP 2に戻る</button>
         </div>
-
-        <div id="step3-hypotheses-list" class="space-y-3"></div>
+        <div id="step3-diff-list" class="space-y-4"></div>
+        <div class="flex justify-end">
+          <button type="button" onclick="setActiveStep(4)" class="px-6 py-2.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">
+            STEP 4（レポート確認・提出）へ進む →
+          </button>
+        </div>
       </section>
 
       <!-- STEP 4 -->
-      <section id="step-panel-4" class="hidden space-y-4">
-        <div class="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+      <section id="section-step-4" class="hidden bg-white rounded-2xl border border-slate-200 shadow-sm p-5 space-y-4">
+        <div class="flex items-center justify-between border-b border-slate-100 pb-3">
           <div>
-            <h2 class="text-base font-bold text-slate-900">STEP 4：レポート確認・提出・PNG保存</h2>
-            <p class="text-xs text-slate-500 mt-0.5">内容を確認したら「提出する」を押して教員へ送信し、PNGレポートを保存しましょう。</p>
+            <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-600 text-white mr-1.5">STEP 4</span>
+            <h2 class="inline text-sm font-bold text-slate-900">比較レポートの確認・提出（中央モデル＋引き出し線）</h2>
           </div>
-          <div class="flex flex-wrap items-center gap-2">
-            <button type="button" onclick="setActiveStep(3)" class="px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">← STEP 3</button>
-            <button type="button" onclick="downloadReportAsPng()" class="px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm">PNGレポートを保存</button>
-            <button type="button" onclick="submitFinalReport()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm">GASへ提出する</button>
-          </div>
+          <button type="button" onclick="setActiveStep(3)" class="text-xs text-slate-600 hover:text-slate-900 underline">← STEP 3に戻る</button>
         </div>
-
-        <div id="step4-report-preview" class="bg-white rounded-2xl border border-slate-200 p-5 shadow-sm"></div>
+        <div id="step4-report-list" class="space-y-3 text-xs"></div>
+        <div class="flex justify-end gap-2 pt-2">
+          <button type="button" onclick="openSubmitConfirmModal()" class="px-6 py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-bold hover:bg-emerald-700 shadow-sm">
+            ✅ 教員にレポートを提出する
+          </button>
+        </div>
       </section>
     </main>
   </div>
 
-  <!-- Part Observation Modal -->
-  <div id="part-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden">
-      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between">
-        <h3 id="modal-part-title" class="text-sm font-bold">部位の観察記録</h3>
-        <button type="button" onclick="closePartModal()" class="text-slate-300 hover:text-white text-lg leading-none">×</button>
-      </div>
-      <div class="p-5 space-y-4">
-        <div id="modal-preview-wrapper"
-          ondragover="handleModalDragOver(event)"
-          ondragleave="handleModalDragLeave(event)"
-          ondrop="handleModalDrop(event)"
-          class="h-44 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden transition"></div>
-
-        <div class="flex flex-wrap items-center justify-between gap-2">
-          <label class="cursor-pointer px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold">
-            📷 画像を選択
-            <input type="file" id="modal-image-input" accept="image/*" class="hidden" onchange="handleImageUpload(event)" />
-          </label>
-          <div class="flex items-center gap-1.5">
-            <button type="button" onclick="transformModalImage('rotate')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold">↻ 回転</button>
-            <button type="button" onclick="transformModalImage('flipX')" class="px-2.5 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold">⇄ 反転</button>
-            <button type="button" onclick="clearModalImage()" class="px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-bold">削除</button>
-          </div>
-        </div>
-
+  <!-- 提出前の最終プレビュー＆確認モーダル -->
+  <div id="submit-confirm-modal" class="fixed inset-0 z-[70] hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-emerald-700 px-5 py-3.5 text-white flex items-center justify-between">
         <div>
-          <label class="block text-xs font-bold text-slate-700 mb-1">特徴メモ</label>
-          <textarea id="modal-note-input" rows="3" placeholder="例：毛が多くて長い、白い斑点が見える…など"
-            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-sky-500"></textarea>
+          <span class="px-2 py-0.5 rounded bg-white/20 text-[10px] font-bold">最終確認</span>
+          <h3 class="text-sm font-bold mt-0.5">この内容で提出してもよいですか？</h3>
         </div>
-
-        <div class="flex justify-end gap-2 pt-2 border-t border-slate-100">
-          <button type="button" onclick="closePartModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">キャンセル</button>
-          <button type="button" onclick="savePartData()" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">保存する</button>
+        <button type="button" onclick="closeSubmitConfirmModal()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs">閉じる</button>
+      </div>
+      <div id="submit-confirm-preview-body" class="p-5 overflow-y-auto space-y-4 text-xs bg-slate-50">
+        <!-- JSでプレビュー内容を描画 -->
+      </div>
+      <div class="px-5 py-3.5 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
+        <p class="text-[11px] text-slate-500">※「はい」を押すと教員に提出され、あなたのPCにもPNG画像が自動保存されます。</p>
+        <div class="flex gap-2">
+          <button type="button" onclick="closeSubmitConfirmModal()" class="px-5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold border border-slate-300">
+            いいえ（戻って修正）
+          </button>
+          <button type="button" onclick="confirmAndSubmitReport()" class="px-6 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold shadow-sm">
+            はい（提出＆PNG保存）
+          </button>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- Teacher Password Modal -->
-  <div id="teacher-pw-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-    <div class="w-full max-w-sm bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4">
-      <h3 class="text-base font-bold text-slate-900">🔒 教員用ページ ログイン</h3>
-      <p class="text-xs text-slate-500">本日の日付8桁（例：20270101）を入力してください。</p>
-      <input type="password" id="teacher-pw-input" placeholder="YYYYMMDD"
-        class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm outline-none focus:border-indigo-500" />
-      <div class="flex justify-end gap-2">
-        <button type="button" onclick="closeTeacherPasswordModal()" class="px-4 py-2 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">閉じる</button>
-        <button type="button" onclick="verifyTeacherPassword()" class="px-4 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">認証</button>
+  <!-- 教員用管理モーダル -->
+  <div id="teacher-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-slate-900 px-5 py-3.5 text-white flex items-center justify-between">
+        <h2 class="text-sm font-bold">🔒 教員専用：GAS連携・提出済みレポート一覧</h2>
+        <button type="button" onclick="logoutTeacherModal()" class="px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 border border-rose-400/30 text-xs font-bold">ログアウト</button>
       </div>
-    </div>
-  </div>
-
-  <!-- Teacher Admin Modal (4-Step Wizard + Reports) -->
-  <div id="teacher-admin-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6">
-    <div class="w-full max-w-3xl max-h-[92vh] bg-white rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden">
-      <div class="px-5 py-3.5 bg-slate-900 text-white flex items-center justify-between shrink-0">
-        <h2 class="text-sm sm:text-base font-bold">教員用管理パネル（GAS・ペア・URL発行・提出確認）</h2>
-        <button type="button" onclick="logoutTeacherModal()" class="px-3 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">閉じる</button>
-      </div>
-
       <div class="p-5 overflow-y-auto space-y-5 text-xs">
-        <!-- STEP 1: GAS URL -->
+        <!-- 1. GAS URL設定 -->
         <div class="space-y-2.5 border-b border-slate-200 pb-4">
-          <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold">STEP 1</span>
-            <h3 class="font-bold text-slate-900">Google Apps Script (GAS) ウェブアプリURL登録</h3>
-          </div>
+          <h3 class="font-bold text-slate-900">1. Google Apps Script (GAS) ウェブアプリURL</h3>
           <div class="flex gap-2">
             <input type="url" id="teacher-gas-url" placeholder="https://script.google.com/macros/s/.../exec"
               class="flex-1 rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-indigo-500">
@@ -265,25 +305,40 @@
             <button type="button" onclick="testGasConnection()" class="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold hover:bg-indigo-100 shrink-0">接続テスト</button>
           </div>
           <p id="teacher-gas-status" class="text-[11px] text-slate-500"></p>
-          <details class="bg-slate-50 border border-slate-200 rounded-xl p-2.5">
-            <summary class="cursor-pointer font-bold text-slate-700 text-[11px]">改良版 Code.gs（ペア別シート自動作成・削除・画像共有対応）を表示</summary>
-            <pre id="code-gs-preview" class="mt-2 p-2.5 bg-slate-900 text-slate-100 rounded-lg text-[10px] overflow-x-auto max-h-48 whitespace-pre-wrap"></pre>
-          </details>
+          <p class="text-[10px] text-slate-400">※ 保存したURLは、教員がログアウトしても消えず、別のURLに貼り替えて保存するまで維持されます。</p>
+
+          <!-- 生徒配布用URL 自動発行ボックス（ペア確認完了後に発行） -->
+          <div id="student-share-url-box" class="hidden rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-emerald-900 text-[11px]">🔗 生徒配布用URL（ペアシート確認済み・このURLを生徒に渡してください）</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">GAS自動連携</span>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="student-share-url-input" readonly
+                class="flex-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-[11px] text-slate-700 font-mono outline-none">
+              <button type="button" onclick="copyStudentShareUrl()"
+                class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">
+                📋 コピー
+              </button>
+            </div>
+          </div>
         </div>
 
-        <!-- STEP 2: Pairs -->
+        <!-- 2. ペア・担当種の割り当て設定 -->
         <div class="space-y-3 border-b border-slate-200 pb-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold">STEP 2</span>
-              <div>
-                <h3 class="font-bold text-slate-900">ペア・担当種の割り当て設定</h3>
-                <p class="text-[11px] text-slate-500 mt-0.5">追加・削除のたびにURLの世代トークンが更新され、専用シートも同期削除されます。</p>
-              </div>
+            <div>
+              <h3 class="font-bold text-slate-900">2. ペア・担当種の割り当て設定 → 3. ペアの確認（シート作成確認）</h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">登録した個人番号で生徒がログインすると、自動で担当種とペア相手が割り当てられます。「ペア確認」でGAS上のシート作成を確認してから生徒用URLが発行されます。</p>
             </div>
-            <button type="button" onclick="syncPairsFromGas()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 font-bold hover:bg-slate-200">
-              🔄 GASからペア取得
-            </button>
+            <div class="flex gap-1.5">
+              <button type="button" onclick="syncPairsFromGas()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 font-bold hover:bg-slate-200">
+                🔄 GASからペア取得
+              </button>
+              <button type="button" onclick="confirmPairsAndIssueUrl()" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold hover:bg-emerald-700">
+                ✓ ペア確認してURL発行
+              </button>
+            </div>
           </div>
           <div class="flex flex-wrap sm:flex-nowrap gap-2 items-end bg-slate-50 p-3 rounded-xl border border-slate-200">
             <div class="flex-1 min-w-[120px]">
@@ -302,56 +357,15 @@
             </button>
           </div>
           <div id="teacher-pair-list" class="border border-slate-200 rounded-xl divide-y divide-slate-100 bg-white max-h-40 overflow-y-auto"></div>
+          <p id="pair-sheet-verify-status" class="text-[11px] text-slate-500">未確認：GASにペアごとのシートが作成されたことを確認してから生徒用URLを発行してください。</p>
         </div>
 
-        <!-- STEP 3: Confirm & Create Sheets -->
-        <div class="space-y-2.5 border-b border-slate-200 pb-4">
-          <div class="flex flex-wrap items-center justify-between gap-2">
-            <div class="flex items-center gap-2">
-              <span class="px-2 py-0.5 rounded bg-indigo-600 text-white text-[10px] font-bold">STEP 3</span>
-              <div>
-                <h3 class="font-bold text-slate-900">ペアの確認（GASにペアごとの専用シートを作成）</h3>
-                <p class="text-[11px] text-slate-500">確定すると各ペアのシート作成リクエストが送られ、STEP 4のURLが発行されます。</p>
-              </div>
-            </div>
-            <button type="button" onclick="confirmPairsAndCreateSheets()" class="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-sm shrink-0">
-              ✅ ペア確定＆シート作成
-            </button>
-          </div>
-          <p id="teacher-pair-confirm-status" class="text-[11px] text-slate-500">※ ペアを設定後、「ペア確定＆シート作成」を押してください。</p>
-        </div>
-
-        <!-- STEP 4: Share URL -->
-        <div class="space-y-2.5 border-b border-slate-200 pb-4">
-          <div class="flex items-center gap-2">
-            <span class="px-2 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold">STEP 4</span>
-            <h3 class="font-bold text-slate-900">生徒配布用URLの発行</h3>
-          </div>
-          <div id="student-share-url-box" class="hidden rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-emerald-900 text-[11px]">🔗 生徒配布用URL（ペアを再作成するとURLが変わります）</span>
-              <span id="student-share-ver-badge" class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">v1</span>
-            </div>
-            <div class="flex gap-2">
-              <input type="text" id="student-share-url-input" readonly
-                class="flex-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-[11px] text-slate-700 font-mono outline-none">
-              <button type="button" onclick="copyStudentShareUrl()"
-                class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">
-                📋 コピー
-              </button>
-            </div>
-          </div>
-          <p id="student-share-locked-msg" class="text-[11px] text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-            🔒 STEP 3「ペア確定＆シート作成」が完了すると、生徒配布用URLがここに発行されます。
-          </p>
-        </div>
-
-        <!-- STEP 5: Reports -->
+        <!-- 3. 提出済み共有レポート一覧 -->
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <div>
-              <h3 class="font-bold text-slate-900">5. 提出済み共有レポート一覧</h3>
-              <p class="text-[11px] text-slate-500 mt-0.5">GASスプレッドシートから最新の提出一覧を取得します。</p>
+              <h3 class="font-bold text-slate-900">4. 提出済み共有レポート一覧</h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">「表示」を押すと、中央モデル＋引き出し線付きで詳細が開きます。</p>
             </div>
             <button type="button" onclick="fetchTeacherReports()" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold hover:bg-indigo-100">
               🔄 最新を取得
@@ -363,25 +377,110 @@
     </div>
   </div>
 
-  <canvas id="png-export-canvas" class="hidden"></canvas>
+  <!-- 教員用：提出レポート詳細モーダル -->
+  <div id="teacher-report-modal" class="fixed inset-0 z-[60] hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden">
+      <div class="bg-slate-900 px-5 py-3.5 text-white flex items-center justify-between">
+        <div>
+          <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold">提出レポート詳細</span>
+          <h3 id="teacher-report-modal-title" class="text-sm font-bold mt-0.5">A ⇄ B</h3>
+        </div>
+        <button type="button" onclick="closeTeacherReportModal()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs">閉じる</button>
+      </div>
+      <div id="teacher-report-modal-body" class="p-5 overflow-y-auto space-y-3 text-xs"></div>
+    </div>
+  </div>
+
+  <!-- 教員用パスワード入力モーダル -->
+  <div id="teacher-pw-modal" class="fixed inset-0 z-[65] hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
+      <div class="bg-slate-900 px-5 py-3.5 text-white flex items-center justify-between">
+        <h3 class="text-sm font-bold">🔒 教員用ページ ログイン</h3>
+        <button type="button" onclick="closeTeacherPasswordModal()" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs">閉じる</button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <label for="teacher-pw-input" class="block font-bold text-slate-700">パスワードを入力してください</label>
+        <input type="password" id="teacher-pw-input" placeholder="パスワード"
+          onkeydown="if(event.key==='Enter') verifyTeacherPassword()"
+          class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200">
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeTeacherPasswordModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">キャンセル</button>
+          <button type="button" onclick="verifyTeacherPassword()" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold">ログイン</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 部位観察記録モーダル -->
+  <div id="part-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div id="modal-header-bg" class="px-5 py-3.5 border-b border-sky-200 flex items-center justify-between bg-sky-50">
+        <div>
+          <span id="modal-role-badge" class="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-sky-600 text-white mb-0.5">コツブムシ（水生）</span>
+          <h3 id="modal-part-title" class="text-base font-bold text-slate-900">第1触角</h3>
+        </div>
+        <button type="button" onclick="closePartModal()" class="p-1.5 rounded-lg text-slate-500 hover:bg-white/60">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <p id="modal-part-guide" class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 leading-relaxed"></p>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-slate-800">顕微鏡写真・スケッチ画像</span>
+            <div class="flex gap-1">
+              <button type="button" onclick="transformModalImage('rotL')" class="px-2 py-1 rounded bg-slate-100 border border-slate-200 hover:bg-slate-200">↺ 左90°</button>
+              <button type="button" onclick="transformModalImage('rotR')" class="px-2 py-1 rounded bg-slate-100 border border-slate-200 hover:bg-slate-200">↻ 右90°</button>
+              <button type="button" onclick="transformModalImage('flip')" class="px-2 py-1 rounded bg-slate-100 border border-slate-200 hover:bg-slate-200">⇄ 反転</button>
+              <button type="button" onclick="clearModalImage()" class="px-2 py-1 rounded bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100">消去</button>
+            </div>
+          </div>
+          <div id="modal-preview-wrapper"
+            ondragover="handleModalDragOver(event)"
+            ondragleave="handleModalDragLeave(event)"
+            ondrop="handleModalDrop(event)"
+            class="h-44 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden transition"></div>
+          <label for="modal-file-input" class="block cursor-pointer py-2.5 px-3 rounded-xl bg-slate-900 text-white font-bold text-center hover:bg-slate-800">
+            📁 画像ファイルを選択してアップロード（またはドラッグ＆ドロップ）
+          </label>
+          <input type="file" id="modal-file-input" accept="image/*" onchange="handleImageUpload(event)" class="hidden">
+        </div>
+        <div class="space-y-1.5">
+          <span class="block font-bold text-slate-800">特徴タグ（観察の観点）</span>
+          <div id="modal-quick-tags" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="space-y-1">
+          <label for="modal-note-input" class="block font-bold text-slate-800">観察メモ</label>
+          <textarea id="modal-note-input" rows="3" placeholder="気づいた形や毛の様子を記入..."
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-sky-500"></textarea>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+        <button type="button" onclick="closePartModal()" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-200">キャンセル</button>
+        <button type="button" onclick="savePartData()" class="px-5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800">保存する</button>
+      </div>
+    </div>
+  </div>
 
   <script>
-    const GAS_URL_STORAGE_KEY = 'isopod_gas_url_v1';
-    const APP_SESSION_KEY = 'isopod_app_session_v1';
-    const TEACHER_SESSION_KEY = 'isopod_teacher_logged_in_v1';
-    const PAIRS_STORAGE_KEY = 'isopod_teacher_pairs_v1';
-    const SESSION_VER_KEY = 'isopod_session_version_v1';
-    const PAIR_CONFIRMED_KEY = 'isopod_pair_confirmed_v1';
-
-    const PARTS = [
-      { key: 'ant1', label: '① 第1触角' },
-      { key: 'ant2', label: '② 第2触角' },
-      { key: 'pereopod', label: '③ 胸肢（歩脚）' },
-      { key: 'pleopod', label: '④ 腹肢' },
-      { key: 'uropod', label: '⑤ 尾肢' }
-    ];
+    const PARTS_META = {
+      star1: { name: '第1触角', guide: '頭部前方にある内側の触角です。まずは実物をよく観察・撮影し、長さや節数、生えている毛の様子を記録しましょう。', tags: ['嗅覚に関する', '化学物質を感じとる', '長さ・節数を観察'] },
+      star2: { name: '第2触角', guide: '頭部外側の長い触角です。まずは実物をよく観察・撮影し、太さや長さ、周囲への向きを記録しましょう。', tags: ['触覚に関する', '周囲を探る', '太さ・長さを観察'] },
+      pereopod1: { name: '第1胸脚', guide: '第1胸節から伸びる歩脚です。先端の爪や毛、全体の太さなどを観察しましょう。', tags: ['歩行・移動に関する', '餌や物を押さえる', '爪・毛を観察'] },
+      pereopod2: { name: '第2胸脚', guide: '第2胸節の歩脚です。', tags: ['歩行・移動に関する', '他の胸脚と比較', '爪・毛を観察'] },
+      pereopod3: { name: '第3胸脚', guide: '第3胸節の歩脚です。', tags: ['歩行・移動に関する', '他の胸脚と比較', '爪・毛を観察'] },
+      pereopod4: { name: '第4胸脚', guide: '第4胸節の歩脚です。', tags: ['歩行・移動に関する', '他の胸脚と比較', '爪・毛を観察'] },
+      pereopod5: { name: '第5胸脚', guide: '第5胸節の歩脚です。', tags: ['歩行・移動に関する', '他の胸脚と比較', '爪・毛を観察'] },
+      pereopod6: { name: '第6胸脚', guide: '第6胸節の歩脚です。', tags: ['歩行・移動に関する', '他の胸脚と比較', '爪・毛を観察'] },
+      pereopod7: { name: '第7胸脚', guide: '第7胸節の歩脚です。', tags: ['歩行・移動に関する', '他の胸脚と比較', '爪・毛を観察'] },
+      pleopod1: { name: '第1腹肢', guide: '第1腹節の腹肢です。表面のつくりや毛の有無などを記録しましょう。', tags: ['呼吸・水流に関わる', '泳ぐ・水をかく', '毛の有無を観察'] },
+      pleopod2: { name: '第2腹肢', guide: '第2腹節の腹肢です。', tags: ['呼吸・水流に関わる', '泳ぐ・水をかく', '毛の有無を観察'] },
+      pleopod3: { name: '第3腹肢', guide: '第3腹節の腹肢です。', tags: ['呼吸・水流に関わる', 'ガス交換に関わる', '毛の有無を観察'] },
+      pleopod4: { name: '第4腹肢', guide: '第4腹節の腹肢です。', tags: ['呼吸・水流に関わる', 'ガス交換に関わる', '毛の有無を観察'] },
+      pleopod5: { name: '第5腹肢', guide: '第5腹節の腹肢です。', tags: ['呼吸・水流に関わる', 'ガス交換に関わる', '毛の有無を観察'] },
+      tri1: { name: '尾肢', guide: '腹尾節の脇にある付属肢です。腹尾節との位置関係や大きさ、形を観察しましょう。', tags: ['遊泳・舵に関わる', '体の後端を守る', '形・大きさを観察'] }
+    };
 
     const CODE_GS_TEXT = `const SHEET_PAIRS = 'ペア設定';
+const SHEET_SUBMISSIONS = '提出データ';
 const SHEET_REPORTS = '共有レポート提出';
 
 function getOrCreateSheet_(name, headers) {
@@ -394,42 +493,48 @@ function getOrCreateSheet_(name, headers) {
   return sh;
 }
 
-function getPairSheetName_(idA, idB) {
-  const arr = [String(idA || '').trim(), String(idB || '').trim()].sort();
-  return ('PAIR_' + arr[0] + '_' + arr[1]).replace(/[^a-zA-Z0-9_\\-]/g, '_');
+function pairSheetName_(aqId, teId) {
+  return ('ペア_' + String(aqId || '').trim() + '_' + String(teId || '').trim()).replace(/[\\/?*\\[\\]:]/g, '_').slice(0, 90);
+}
+
+function deleteSheetIfExists_(name) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sh = ss.getSheetByName(name);
+  if (sh && ss.getSheets().length > 1) {
+    ss.deleteSheet(sh);
+  }
 }
 
 function doGet(e) {
   const action = (e && e.parameter && e.parameter.action) || 'ping';
   if (action === 'getPairs') {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sh = getOrCreateSheet_(SHEET_PAIRS, ['水生(コツブムシ)番号', '陸生(ダンゴムシ)番号']);
     const rows = sh.getDataRange().getValues().slice(1);
     const pairs = rows.filter(r => r[0] && r[1]).map(r => ({ aqId: String(r[0]).trim(), teId: String(r[1]).trim() }));
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, pairs })).setMimeType(ContentService.MimeType.JSON);
+    const sheets = ss.getSheets().map(s => s.getName());
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, pairs, sheets })).setMimeType(ContentService.MimeType.JSON);
   }
   if (action === 'getPartnerData') {
     const targetId = String((e && e.parameter && e.parameter.studentId) || '').trim();
-    const myId = String((e && e.parameter && e.parameter.myId) || '').trim();
-    const shName = getPairSheetName_(myId || targetId, targetId);
-    const sh = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(shName);
-    if (!sh) return ContentService.createTextOutput(JSON.stringify({ ok: true, studentId: targetId, observations: null })).setMimeType(ContentService.MimeType.JSON);
+    const sh = getOrCreateSheet_(SHEET_SUBMISSIONS, ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
     const rows = sh.getDataRange().getValues().slice(1);
-    const obs = {};
-    rows.forEach(r => {
-      if (String(r[1]).trim() === targetId && r[3]) {
-        const k = String(r[3]).trim();
-        obs[k] = { image: r[4] || null, transform: r[6] ? JSON.parse(r[6]) : { rotate: 0, flipX: false }, note: r[7] || '' };
+    let latest = null;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (String(rows[i][1]).trim() === targetId) {
+        try { latest = JSON.parse(rows[i][4] || '{}'); } catch (err) { latest = {}; }
+        break;
       }
-    });
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, studentId: targetId, observations: Object.keys(obs).length ? obs : null })).setMimeType(ContentService.MimeType.JSON);
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, studentId: targetId, observations: latest })).setMimeType(ContentService.MimeType.JSON);
   }
   if (action === 'getReports') {
     const sh = getOrCreateSheet_(SHEET_REPORTS, ['提出日時', '個人番号', 'ペア番号', 'データ(JSON)']);
     const rows = sh.getDataRange().getValues().slice(1);
     const reports = rows.map(r => {
       try {
-        const d = JSON.parse(r[3] || '{}');
-        return { submittedAt: r[0], studentId: String(r[1]), partnerId: String(r[2]), items: d.items || [], diffCount: (d.items || []).length };
+        const data = JSON.parse(r[3] || '{}');
+        return { submittedAt: r[0], studentId: String(r[1]), partnerId: String(r[2]), items: data.items || [], diffCount: (data.items || []).length };
       } catch (err) {
         return { submittedAt: r[0], studentId: String(r[1]), partnerId: String(r[2]), items: [], diffCount: 0 };
       }
@@ -443,38 +548,30 @@ function doPost(e) {
   try {
     const payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const action = payload.action || '';
-    if (action === 'savePairs' || action === 'confirmPairs') {
+    if (action === 'savePairs') {
       const sh = getOrCreateSheet_(SHEET_PAIRS, ['水生(コツブムシ)番号', '陸生(ダンゴムシ)番号']);
       sh.clearContents();
       sh.appendRow(['水生(コツブムシ)番号', '陸生(ダンゴムシ)番号']);
       (payload.pairs || []).forEach(p => {
         if (p.aqId && p.teId) {
-          sh.appendRow([String(p.aqId).trim(), String(p.teId).trim()]);
-          if (action === 'confirmPairs') {
-            getOrCreateSheet_(getPairSheetName_(p.aqId, p.teId), ['更新日時', '個人番号', '担当種', '部位キー', '画像(DataURL)', 'タグ(JSON)', '変形(JSON)', 'メモ']);
-          }
+          const aq = String(p.aqId).trim();
+          const te = String(p.teId).trim();
+          sh.appendRow([aq, te]);
+          getOrCreateSheet_(pairSheetName_(aq, te), ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
         }
       });
     } else if (action === 'deletePairSheet') {
-      const ss = SpreadsheetApp.getActiveSpreadsheet();
-      const sh = ss.getSheetByName(getPairSheetName_(payload.aqId, payload.teId));
-      if (sh) ss.deleteSheet(sh);
+      const p = payload.pair || {};
+      deleteSheetIfExists_(pairSheetName_(p.aqId, p.teId));
     } else if (action === 'submit') {
-      const shName = getPairSheetName_(payload.studentId, payload.partnerId);
-      const sh = getOrCreateSheet_(shName, ['更新日時', '個人番号', '担当種', '部位キー', '画像(DataURL)', 'タグ(JSON)', '変形(JSON)', 'メモ']);
-      const existing = sh.getDataRange().getValues();
-      const kept = [existing[0]];
-      for (let i = 1; i < existing.length; i++) {
-        if (String(existing[i][1]).trim() !== String(payload.studentId).trim()) kept.push(existing[i]);
+      const sh = getOrCreateSheet_(SHEET_SUBMISSIONS, ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
+      sh.appendRow([new Date(), payload.studentId || '', payload.partnerId || '', payload.role || '', JSON.stringify(payload.observations || {})]);
+      if (payload.studentId && payload.partnerId && payload.partnerId !== 'ペア未設定') {
+        const aq = payload.role === 'aquatic' ? payload.studentId : payload.partnerId;
+        const te = payload.role === 'aquatic' ? payload.partnerId : payload.studentId;
+        const psh = getOrCreateSheet_(pairSheetName_(aq, te), ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
+        psh.appendRow([new Date(), payload.studentId || '', payload.partnerId || '', payload.role || '', JSON.stringify(payload.observations || {})]);
       }
-      const obs = payload.observations || {};
-      const now = new Date();
-      Object.keys(obs).forEach(k => {
-        const d = obs[k] || {};
-        kept.push([now, String(payload.studentId).trim(), payload.role || '', k, d.image || '', '[]', JSON.stringify(d.transform || {}), d.note || '']);
-      });
-      sh.clearContents();
-      if (kept.length) sh.getRange(1, 1, kept.length, kept[0].length).setValues(kept);
     } else if (action === 'submitReport') {
       const sh = getOrCreateSheet_(SHEET_REPORTS, ['提出日時', '個人番号', 'ペア番号', 'データ(JSON)']);
       sh.appendRow([new Date(), payload.studentId || '', payload.partnerId || '', JSON.stringify(payload.reportData || {})]);
@@ -485,139 +582,327 @@ function doPost(e) {
   }
 }`;
 
-    let appState = {
-      session: { studentId: '', partnerId: '', role: 'aquatic' },
+    const appState = {
+      session: { studentId: 'A', partnerId: 'B', role: 'aquatic', pairVer: '' },
       observations: { aquatic: {}, terrestrial: {} },
-      hypotheses: {},
-      activeStep: 1
+      hypotheses: {}
     };
 
-    let modalContext = {
-      partKey: null,
-      tempImage: null,
-      tempTransform: { rotate: 0, flipX: false }
-    };
+    const sampleTeacherReports = [
+      {
+        studentId: 'A', partnerId: 'B', submittedAt: '2026-12-23T13:05:00+09:00', diffCount: 3,
+        items: [
+          { partKey: 'star1', partName: '第1触角', fact: 'コツブムシは細長く発達しているが、オカダンゴムシは極めて短く目立たない。', reason: '水中では水に溶けた化学物質（におい）を感じとるために発達したと考えられる。', reasonAfter: '陸上では空気中のにおい物質の拡散や乾燥の影響が異なるため、第2触角の触覚が重視されるようになったのかもしれない。', aqObs: { tags: ['嗅覚に関する', '細長い'] }, teObs: { tags: ['極めて短い'] } },
+          { partKey: 'pleopod1', partName: '第1腹肢', fact: 'コツブムシには縁に細かい毛が並んでいるが、オカダンゴムシには毛がなく白い板状の部分が見えた。', reason: '水中では毛で水をかいて泳いだり水流を作ったりして呼吸を助けるためだと思う。', reasonAfter: '他のペアの観察から、陸生の白い部分（白体）は空気中でのガス交換に適応した構造だと気づいた。', aqObs: { tags: ['呼吸・水流', '毛が多い'] }, teObs: { tags: ['白い板状(白体)'] } },
+          { partKey: 'tri1', partName: '尾肢', fact: 'コツブムシは外側に広がっているのに対し、オカダンゴムシは腹尾節の脇にぴったり収まっていた。', reason: '水中では遊泳時の舵の役割をしていると考えられる。', reasonAfter: '陸上では体を丸めたときに隙間なく守る形に変化している可能性が高い。', aqObs: { tags: ['外側に広がる'] }, teObs: { tags: ['腹尾節に収まる'] } }
+        ]
+      }
+    ];
 
+    let currentComparePart = 'star1';
+    let isDiffEditingLocked = false;
     let partnerPollTimer = null;
+    let modalContext = { part: 'star1', tempImage: null, tempTags: [], tempTransform: { rotate: 0, flipX: false } };
+    const GAS_URL_STORAGE_KEY = 'isopod_saved_gas_url_v1';
+    const APP_SESSION_KEY = 'isopod_app_session_state_v1';
+    const TEACHER_SESSION_KEY = 'isopod_teacher_logged_in_v1';
+    const PAIRS_STORAGE_KEY = 'isopod_teacher_pairs_v1';
+    const PAIR_VER_STORAGE_KEY = 'isopod_pair_version_v1';
+    const PAIR_VERIFIED_KEY = 'isopod_pair_verified_v1';
+    let activePairVersion = '';
 
-    function showToast(msg, type = 'info') {
-      const c = document.getElementById('toast-container');
-      const el = document.createElement('div');
-      const bg = type === 'success' ? 'bg-emerald-600' : type === 'error' ? 'bg-rose-600' : 'bg-slate-900';
-      el.className = `${bg} text-white px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold transition-all`;
-      el.textContent = msg;
-      c.appendChild(el);
-      setTimeout(() => el.remove(), 2600);
+    function computePairsVersion(pairs) {
+      const normalized = (pairs || [])
+        .map(p => `${String(p.aqId || '').trim()}:${String(p.teId || '').trim()}`)
+        .sort()
+        .join('|');
+      let h = 2166136261;
+      for (let i = 0; i < normalized.length; i++) {
+        h ^= normalized.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return `${(h >>> 0).toString(36)}_${Date.now().toString(36).slice(-4)}`;
     }
 
-    function getSessionVersion() {
-      try { return localStorage.getItem(SESSION_VER_KEY) || ''; } catch (e) { return ''; }
-    }
-    function bumpSessionVersion() {
-      const v = Date.now().toString(36);
+    function getCurrentPairVersion() {
       try {
-        localStorage.setItem(SESSION_VER_KEY, v);
-        localStorage.setItem(PAIR_CONFIRMED_KEY, '0');
+        const v = localStorage.getItem(PAIR_VER_STORAGE_KEY) || '';
+        if (v) return v;
       } catch (e) {}
-      return v;
+      return activePairVersion;
     }
 
-    function loadGasUrl() {
-      try { return localStorage.getItem(GAS_URL_STORAGE_KEY) || ''; } catch (e) { return ''; }
+    function setPairVersion(ver, verified = false) {
+      activePairVersion = ver || '';
+      try {
+        if (ver) localStorage.setItem(PAIR_VER_STORAGE_KEY, ver);
+        else localStorage.removeItem(PAIR_VER_STORAGE_KEY);
+        localStorage.setItem(PAIR_VERIFIED_KEY, verified ? '1' : '0');
+      } catch (e) {}
     }
+
+    function isPairVerified() {
+      try { return localStorage.getItem(PAIR_VERIFIED_KEY) === '1'; } catch (e) { return false; }
+    }
+
     function applyGasUrlFromQuery() {
       try {
         const params = new URLSearchParams(window.location.search);
         const gas = (params.get('gas') || '').trim();
-        const ver = (params.get('v') || '').trim();
-        if (ver) {
-          const prev = getSessionVersion();
-          if (prev && prev !== ver) localStorage.removeItem(APP_SESSION_KEY);
-          localStorage.setItem(SESSION_VER_KEY, ver);
-        }
+        const pv = (params.get('pv') || '').trim();
         if (gas) {
           localStorage.setItem(GAS_URL_STORAGE_KEY, gas);
-          const inp = document.getElementById('teacher-gas-url');
-          if (inp) inp.value = gas;
-          updateStudentShareUrl(gas);
+          const input = document.getElementById('teacher-gas-url');
+          if (input) input.value = gas;
+        }
+        if (pv) {
+          const prevPv = localStorage.getItem(PAIR_VER_STORAGE_KEY) || '';
+          if (prevPv && prevPv !== pv) {
+            localStorage.removeItem(APP_SESSION_KEY);
+          }
+          setPairVersion(pv, true);
+          const gasNow = gas || localStorage.getItem(GAS_URL_STORAGE_KEY) || '';
+          if (gasNow) updateStudentShareUrl(gasNow);
         }
       } catch (e) {}
     }
 
-    function saveGasUrl() {
-      const url = (document.getElementById('teacher-gas-url').value || '').trim();
-      if (!url) return showToast('GASのURLを入力してください', 'error');
-      try { localStorage.setItem(GAS_URL_STORAGE_KEY, url); } catch (e) {}
+    function loadGasUrl() {
+      let url = '';
+      try { url = (localStorage.getItem(GAS_URL_STORAGE_KEY) || '').trim(); } catch (e) {}
+      const input = document.getElementById('teacher-gas-url');
+      if (input && url && !input.value) input.value = url;
       updateStudentShareUrl(url);
-      document.getElementById('teacher-gas-status').textContent = '✅ URLを保存しました。「接続テスト」で確認できます。';
-      showToast('GAS URLを保存しました', 'success');
+      return url;
     }
 
-    async function testGasConnection() {
-      const url = loadGasUrl() || (document.getElementById('teacher-gas-url').value || '').trim();
-      if (!url) return showToast('先にURLを入力してください', 'error');
-      const st = document.getElementById('teacher-gas-status');
-      st.textContent = '🔄 接続テスト中...';
+    function saveGasUrl() {
+      const input = document.getElementById('teacher-gas-url');
+      const status = document.getElementById('teacher-gas-status');
+      const url = ((input && input.value) || '').trim();
       try {
-        const res = await fetch(`${url}?action=ping&_t=${Date.now()}`);
-        const json = await res.json();
-        if (json && json.ok) {
-          st.textContent = '✅ 接続成功！STEP 2でペアを設定してください。';
-          showToast('GASへの接続に成功しました！', 'success');
-        } else {
-          st.textContent = '⚠️ 応答が不正です。デプロイ設定を確認してください。';
-        }
-      } catch (e) {
-        st.textContent = '❌ 接続に失敗しました。URLと「全員アクセス可」の設定を確認してください。';
+        if (url) localStorage.setItem(GAS_URL_STORAGE_KEY, url);
+        else localStorage.removeItem(GAS_URL_STORAGE_KEY);
+      } catch (e) {}
+      updateStudentShareUrl(url);
+      if (status) {
+        status.textContent = url ? '✅ GASのURLを保存しました。次は「ペアの設定」→「ペア確認」へ進んでください。' : 'GASのURLをクリアしました。';
+        status.className = `text-[11px] ${url ? 'text-emerald-700 font-bold' : 'text-slate-500'}`;
       }
+      showToast(url ? 'GASのURLを保存しました' : 'GASのURLをクリアしました', url ? 'success' : 'info');
     }
 
     function updateStudentShareUrl(gasUrl) {
       const box = document.getElementById('student-share-url-box');
-      const locked = document.getElementById('student-share-locked-msg');
       const input = document.getElementById('student-share-url-input');
-      const verBadge = document.getElementById('student-share-ver-badge');
       if (!box || !input) return;
-      let confirmed = false;
-      try { confirmed = localStorage.getItem(PAIR_CONFIRMED_KEY) === '1'; } catch (e) {}
-      if (!gasUrl || !confirmed) {
+      const pv = getCurrentPairVersion();
+      if (!gasUrl || !isPairVerified() || !pv) {
         box.classList.add('hidden');
-        if (locked) locked.classList.remove('hidden');
         input.value = '';
         return;
       }
-      const ver = getSessionVersion() || bumpSessionVersion();
       const base = window.location.href.split('?')[0].split('#')[0];
-      input.value = `${base}?gas=${encodeURIComponent(gasUrl)}&v=${encodeURIComponent(ver)}`;
-      if (verBadge) verBadge.textContent = `ID:${ver}`;
+      input.value = `${base}?gas=${encodeURIComponent(gasUrl)}&pv=${encodeURIComponent(pv)}`;
       box.classList.remove('hidden');
-      if (locked) locked.classList.add('hidden');
     }
 
     function copyStudentShareUrl() {
       const input = document.getElementById('student-share-url-input');
       if (!input || !input.value) return;
-      input.select();
+      const ta = document.createElement('textarea');
+      ta.value = input.value;
+      document.body.appendChild(ta);
+      ta.select();
       try {
         document.execCommand('copy');
         showToast('生徒配布用URLをコピーしました！', 'success');
       } catch (e) {
         showToast('コピーに失敗しました', 'error');
       }
+      ta.remove();
+    }
+
+    async function testGasConnection() {
+      const gasUrl = loadGasUrl() || ((document.getElementById('teacher-gas-url') || {}).value || '').trim();
+      const status = document.getElementById('teacher-gas-status');
+      if (!gasUrl) return showToast('先にGASのURLを入力して保存してください', 'error');
+      if (status) {
+        status.textContent = '🔄 接続テスト中...';
+        status.className = 'text-[11px] text-indigo-700 font-bold';
+      }
+      try {
+        const res = await fetch(`${gasUrl}?action=ping`);
+        const json = await res.json();
+        if (json && json.ok) {
+          saveGasUrl();
+          if (status) {
+            status.textContent = '✅ 接続テスト成功！次に「ペアの設定」と「ペア確認」を行ってください。';
+            status.className = 'text-[11px] text-emerald-700 font-bold';
+          }
+          showToast('GAS接続テストに成功しました！', 'success');
+          return;
+        }
+      } catch (e) {}
+      if (status) {
+        status.textContent = '⚠️ 接続できませんでした。URLとデプロイ設定（全員アクセス可）を確認してください。';
+        status.className = 'text-[11px] text-rose-600 font-bold';
+      }
+      showToast('GASへの接続に失敗しました', 'error');
+    }
+
+    async function fetchTeacherReports() {
+      const gasUrl = loadGasUrl();
+      if (!gasUrl) {
+        renderTeacherReports();
+        return;
+      }
+      try {
+        const res = await fetch(`${gasUrl}?action=getReports`);
+        const json = await res.json();
+        if (json && json.ok && Array.isArray(json.reports)) {
+          sampleTeacherReports.length = 0;
+          json.reports.forEach(r => sampleTeacherReports.push(r));
+          renderTeacherReports();
+          showToast(`GASから${json.reports.length}件の提出レポートを取得しました`, 'success');
+          return;
+        }
+      } catch (e) {}
+      renderTeacherReports();
+    }
+
+    function updateProgressUI() {
+      const role = appState.session.role || 'aquatic';
+      const obs = appState.observations[role] || {};
+      const count = Object.keys(obs).length;
+      const badge = document.getElementById('role-progress-badge');
+      if (badge) badge.textContent = `${count} / 15 部位`;
+
+      const prefix = role === 'aquatic' ? 'aq' : 'te';
+      const activeColor = role === 'aquatic' ? '#0EA5E9' : '#D97706';
+      Object.keys(PARTS_META).forEach(k => {
+        const dot = document.getElementById(`status-${prefix}-${k}`);
+        if (dot) dot.setAttribute('fill', obs[k] ? activeColor : '#CBD5E1');
+      });
+    }
+
+    function quickTestLogin(id) {
+      const upper = String(id || '').toUpperCase();
+      if (upper === 'A') {
+        appState.session = { studentId: 'A', partnerId: 'B', role: 'aquatic', pairVer: getCurrentPairVersion() };
+      } else {
+        appState.session = { studentId: 'B', partnerId: 'A', role: 'terrestrial', pairVer: getCurrentPairVersion() };
+      }
+      appState.hypotheses = {};
+      enterApp(1);
+      saveAppState();
+      showToast(`テストログイン：${appState.session.studentId}（${appState.session.role === 'aquatic' ? 'コツブムシ' : 'オカダンゴムシ'}担当）`, 'success');
+    }
+
+    function enterApp(step = 1) {
+      const isAq = appState.session.role === 'aquatic';
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+
+      const icon = document.getElementById('header-role-icon');
+      if (icon) {
+        icon.textContent = isAq ? '水' : '陸';
+        icon.className = `w-9 h-9 rounded-xl ${isAq ? 'bg-sky-600' : 'bg-amber-600'} text-white flex items-center justify-center shrink-0 font-bold text-sm`;
+      }
+      const info = document.getElementById('header-session-info');
+      if (info) {
+        info.textContent = `ログイン中：${appState.session.studentId}（${isAq ? 'コツブムシ' : 'オカダンゴムシ'}） ⇄ ペア：${appState.session.partnerId}`;
+      }
+
+      const card = document.getElementById('step1-card');
+      const header = document.getElementById('step1-card-header');
+      const label = document.getElementById('step1-role-label');
+      const title = document.getElementById('step1-title');
+      if (card) card.className = `bg-white rounded-2xl border-2 ${isAq ? 'border-sky-200' : 'border-amber-200'} shadow-sm overflow-hidden`;
+      if (header) header.className = `px-5 py-3.5 ${isAq ? 'bg-sky-50 border-sky-200' : 'bg-amber-50 border-amber-200'} border-b flex items-center justify-between gap-2`;
+      if (label) {
+        label.textContent = isAq ? '水生（海産・汽水）' : '陸生';
+        label.className = `text-[11px] font-bold ${isAq ? 'text-sky-700' : 'text-amber-700'}`;
+      }
+      if (title) title.textContent = isAq ? 'コツブムシ 腹面基本体制図' : 'オカダンゴムシ 腹面基本体制図';
+
+      document.getElementById('svg-aquatic').classList.toggle('hidden', !isAq);
+      document.getElementById('svg-terrestrial').classList.toggle('hidden', isAq);
+      updateProgressUI();
+      setActiveStep(step);
+    }
+
+    function logoutToLogin() {
+      stopPartnerPolling();
+      try { localStorage.removeItem(APP_SESSION_KEY); } catch (e) {}
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+      showToast('ログアウトしました（GASのURLは維持されています）', 'info');
+    }
+
+    function restoreAppState() {
+      try {
+        const raw = localStorage.getItem(APP_SESSION_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (saved && saved.loggedIn && saved.session) {
+          const curPv = getCurrentPairVersion();
+          if (curPv && saved.session.pairVer && saved.session.pairVer !== curPv) {
+            localStorage.removeItem(APP_SESSION_KEY);
+            return;
+          }
+          appState.session = saved.session;
+          appState.observations = saved.observations || { aquatic: {}, terrestrial: {} };
+          appState.hypotheses = saved.hypotheses || {};
+          enterApp(saved.activeStep || 1);
+        }
+      } catch (e) {}
     }
 
     function loadPairs() {
-      try { return JSON.parse(localStorage.getItem(PAIRS_STORAGE_KEY) || '[]'); } catch (e) { return []; }
+      try {
+        const raw = localStorage.getItem(PAIRS_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
     }
+
     function savePairsLocal(pairs) {
       try { localStorage.setItem(PAIRS_STORAGE_KEY, JSON.stringify(pairs)); } catch (e) {}
     }
 
+    function setPairVerifyStatusText(msg, isOk = false) {
+      const el = document.getElementById('pair-sheet-verify-status');
+      if (!el) return;
+      el.textContent = msg;
+      el.className = `text-[11px] ${isOk ? 'text-emerald-700 font-bold' : 'text-amber-700 font-medium'}`;
+    }
+
+    function renderTeacherPairs() {
+      const el = document.getElementById('teacher-pair-list');
+      if (!el) return;
+      const pairs = loadPairs();
+      if (!pairs.length) {
+        el.innerHTML = `<div class="px-4 py-3 text-center text-slate-400 text-[11px]">まだペアが登録されていません。上の入力欄から追加してください。</div>`;
+        return;
+      }
+      el.innerHTML = pairs.map((p, idx) => `
+        <div class="px-4 py-2 flex items-center justify-between hover:bg-slate-50">
+          <div class="flex items-center gap-2 font-bold">
+            <span class="px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">水：${p.aqId}</span>
+            <span class="text-slate-400">⇄</span>
+            <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">陸：${p.teId}</span>
+          </div>
+          <button type="button" onclick="removeTeacherPair(${idx})" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold hover:bg-rose-100">削除</button>
+        </div>`).join('');
+    }
+
     async function pushPairsToGas(pairs) {
-      const url = loadGasUrl();
-      if (!url) return;
+      const gasUrl = loadGasUrl();
+      if (!gasUrl) return;
       try {
-        await fetch(url, {
+        await fetch(gasUrl, {
           method: 'POST',
           mode: 'no-cors',
           headers: { 'Content-Type': 'application/json' },
@@ -626,567 +911,1160 @@ function doPost(e) {
       } catch (e) {}
     }
 
-    async function syncPairsFromGas() {
-      const url = loadGasUrl();
-      if (!url) return showToast('先にSTEP 1でGAS URLを保存してください', 'error');
+    async function deletePairSheetFromGas(pair) {
+      const gasUrl = loadGasUrl();
+      if (!gasUrl || !pair) return;
       try {
-        const res = await fetch(`${url}?action=getPairs&_t=${Date.now()}`);
+        await fetch(gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'deletePairSheet', pair })
+        });
+      } catch (e) {}
+    }
+
+    async function confirmPairsAndIssueUrl() {
+      const gasUrl = loadGasUrl();
+      const pairs = loadPairs();
+      if (!gasUrl) return showToast('先にGASのURLを保存してください', 'error');
+      if (!pairs.length) return showToast('先にペアを1組以上追加してください', 'error');
+
+      setPairVerifyStatusText('🔄 GAS上のペアシート作成状況を確認中...', false);
+      await pushPairsToGas(pairs);
+
+      let verifiedSheets = [];
+      try {
+        const res = await fetch(`${gasUrl}?action=getPairs&_t=${Date.now()}`);
+        const json = await res.json();
+        if (json && json.ok && Array.isArray(json.sheets)) {
+          verifiedSheets = json.sheets;
+        }
+      } catch (e) {}
+
+      const expectedNames = pairs.map(p => `ペア_${p.aqId}_${p.teId}`);
+      const missing = verifiedSheets.length ? expectedNames.filter(n => !verifiedSheets.includes(n)) : [];
+
+      if (missing.length) {
+        setPairVerifyStatusText(`⚠️ 未作成シートあり（${missing.join(', ')}）。数秒後に再確認してください。`, false);
+        showToast('ペアシートの作成確認が完了していません', 'error');
+        return;
+      }
+
+      const nextVer = computePairsVersion(pairs);
+      setPairVersion(nextVer, true);
+      updateStudentShareUrl(gasUrl);
+      setPairVerifyStatusText(`✅ ペアシート確認完了（${pairs.length}組）。新しい生徒用URLを発行しました。`, true);
+      showToast('ペアを確認し、新しい生徒用URLを発行しました！', 'success');
+    }
+
+    async function syncPairsFromGas() {
+      const gasUrl = loadGasUrl();
+      if (!gasUrl) return showToast('先にGAS URLを保存してください', 'error');
+      try {
+        const res = await fetch(`${gasUrl}?action=getPairs`);
         const json = await res.json();
         if (json && json.ok && Array.isArray(json.pairs)) {
           savePairsLocal(json.pairs);
           renderTeacherPairs();
-          showToast(`${json.pairs.length}組のペアを取得しました`, 'success');
+          showToast(`GASから${json.pairs.length}組のペアを取得しました`, 'success');
+          return;
         }
-      } catch (e) {
-        showToast('ペア取得に失敗しました', 'error');
-      }
-    }
-
-    function renderTeacherPairs() {
-      const list = document.getElementById('teacher-pair-list');
-      if (!list) return;
-      const pairs = loadPairs();
-      if (!pairs.length) {
-        list.innerHTML = `<div class="p-3 text-center text-slate-400">まだペアが登録されていません</div>`;
-        return;
-      }
-      list.innerHTML = pairs.map((p, idx) => `
-        <div class="px-3 py-2 flex items-center justify-between gap-2">
-          <div class="flex items-center gap-2 font-bold">
-            <span class="px-2 py-0.5 rounded bg-sky-100 text-sky-800">水: ${p.aqId}</span>
-            <span class="text-slate-400">⇄</span>
-            <span class="px-2 py-0.5 rounded bg-amber-100 text-amber-800">陸: ${p.teId}</span>
-          </div>
-          <button type="button" onclick="removeTeacherPair(${idx})" class="text-rose-600 hover:underline font-bold text-[11px]">削除</button>
-        </div>
-      `).join('');
+      } catch (e) {}
+      showToast('GASからペア設定を取得できませんでした', 'error');
     }
 
     async function addTeacherPair() {
       const aqId = (document.getElementById('pair-aq-input').value || '').trim();
       const teId = (document.getElementById('pair-te-input').value || '').trim();
-      if (!aqId || !teId) return showToast('水生・陸生の両方の番号を入力してください', 'error');
+      if (!aqId || !teId) return showToast('水生・陸生の両方の個人番号を入力してください', 'error');
       if (aqId === teId) return showToast('同じ番号同士はペアにできません', 'error');
       const pairs = loadPairs().filter(p => p.aqId !== aqId && p.teId !== aqId && p.aqId !== teId && p.teId !== teId);
       pairs.push({ aqId, teId });
       savePairsLocal(pairs);
-      bumpSessionVersion();
+      setPairVersion('', false);
       updateStudentShareUrl(loadGasUrl());
+      setPairVerifyStatusText('未確認：追加したペアのシートを確認してから生徒用URLを発行してください。', false);
       document.getElementById('pair-aq-input').value = '';
       document.getElementById('pair-te-input').value = '';
       renderTeacherPairs();
       await pushPairsToGas(pairs);
-      document.getElementById('teacher-pair-confirm-status').textContent = '⚠️ ペアが変更されました。STEP 3「ペア確定＆シート作成」を押してください。';
-      showToast(`ペア（水:${aqId} ⇄ 陸:${teId}）を追加しました`, 'success');
+      showToast(`ペア（水:${aqId} ⇄ 陸:${teId}）を登録しました。「ペア確認してURL発行」を押してください`, 'success');
     }
 
     async function removeTeacherPair(idx) {
       const pairs = loadPairs();
-      const target = pairs[idx];
+      const removed = pairs[idx];
       pairs.splice(idx, 1);
       savePairsLocal(pairs);
-      bumpSessionVersion();
+      // ペア削除・作り直し時はURL世代を無効化して再ログインを強制
+      setPairVersion(pairs.length ? computePairsVersion(pairs) : '', false);
       updateStudentShareUrl(loadGasUrl());
+      setPairVerifyStatusText('ペアが変更されました。作り直した場合は「ペア確認してURL発行」で新URLを発行してください。', false);
       renderTeacherPairs();
+      await deletePairSheetFromGas(removed);
       await pushPairsToGas(pairs);
-      const url = loadGasUrl();
-      if (url && target && target.aqId && target.teId) {
-        try {
-          await fetch(url, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: 'deletePairSheet', aqId: target.aqId, teId: target.teId })
-          });
-        } catch (e) {}
-      }
-      document.getElementById('teacher-pair-confirm-status').textContent = '⚠️ ペアと専用シートを削除しました。再確定すると新しいURLが発行されます。';
-      showToast('ペアと専用シートを削除しました', 'info');
+      showToast('ペア設定と対応シートの削除を送信しました', 'info');
     }
 
-    async function confirmPairsAndCreateSheets() {
-      const url = loadGasUrl();
-      const pairs = loadPairs();
-      const st = document.getElementById('teacher-pair-confirm-status');
-      if (!url) return showToast('先にSTEP 1でGAS URLを保存してください', 'error');
-      if (!pairs.length) return showToast('先にSTEP 2でペアを追加してください', 'error');
-      st.textContent = '🔄 GASにペア別シートを作成中...';
+    async function fetchPartnerObservations() {
+      const partnerId = appState.session.partnerId;
+      const partnerRole = appState.session.role === 'aquatic' ? 'terrestrial' : 'aquatic';
+      const gasUrl = loadGasUrl();
+
+      // GAS未接続時・ペア未設定時はローカルの相手データ有無のみで判定
+      if (!gasUrl || !partnerId || partnerId === 'ペア未設定') {
+        const localHasData = Object.keys(appState.observations[partnerRole] || {}).length > 0;
+        updatePartnerWaitingUI(!localHasData && partnerId !== 'ペア未設定');
+        return localHasData;
+      }
+
       try {
-        await fetch(url, {
+        const res = await fetch(`${gasUrl}?action=getPartnerData&studentId=${encodeURIComponent(partnerId)}&_t=${Date.now()}`);
+        const json = await res.json();
+        const obs = json && json.ok && json.observations ? json.observations : null;
+        if (obs && Object.keys(obs).length > 0) {
+          appState.observations[partnerRole] = obs;
+          saveAppState();
+          updatePartnerWaitingUI(false);
+          return true;
+        }
+      } catch (e) {}
+
+      // 相手のデータがまだ届いていない場合は待機バナーを表示
+      updatePartnerWaitingUI(true);
+      return false;
+    }
+
+    function updatePartnerWaitingUI(isWaiting) {
+      const banner = document.getElementById('partner-waiting-banner');
+      if (!banner) return;
+      banner.classList.toggle('hidden', !isWaiting);
+    }
+
+    function stopPartnerPolling() {
+      if (partnerPollTimer) {
+        clearInterval(partnerPollTimer);
+        partnerPollTimer = null;
+      }
+    }
+
+    function startPartnerPolling() {
+      stopPartnerPolling();
+      const partnerRole = appState.session.role === 'aquatic' ? 'terrestrial' : 'aquatic';
+      const alreadyHasPartner = Object.keys(appState.observations[partnerRole] || {}).length > 0;
+
+      // まだ相手データがない場合は即座にバナーを表示して待機状態にする
+      if (!alreadyHasPartner && appState.session.partnerId !== 'ペア未設定') {
+        updatePartnerWaitingUI(true);
+      }
+
+      // 初回問い合わせを実行
+      fetchPartnerObservations().then((ready) => {
+        if (!document.getElementById('section-step-2').classList.contains('hidden')) {
+          renderCompareBoard();
+        }
+        // まだ届いていない場合は、3秒ごとに必ず再問い合わせ
+        if (!ready) {
+          partnerPollTimer = setInterval(async () => {
+            if (document.getElementById('section-step-2').classList.contains('hidden')) {
+              stopPartnerPolling();
+              return;
+            }
+            const ok = await fetchPartnerObservations();
+            renderCompareBoard();
+            if (ok) {
+              stopPartnerPolling();
+              showToast('ペアの画像・観察記録が届きました！', 'success');
+            }
+          }, 3000);
+        }
+      });
+    }
+
+    function saveAppState() {
+      try {
+        let activeStep = 1;
+        [1, 2, 3, 4].forEach(n => {
+          const el = document.getElementById(`section-step-${n}`);
+          if (el && !el.classList.contains('hidden')) activeStep = n;
+        });
+        localStorage.setItem(APP_SESSION_KEY, JSON.stringify({
+          loggedIn: !document.getElementById('app-shell').classList.contains('hidden'),
+          session: appState.session,
+          observations: appState.observations,
+          hypotheses: appState.hypotheses,
+          activeStep
+        }));
+      } catch (e) {}
+    }
+
+    function setActiveStep(step) {
+      if (step !== 2) stopPartnerPolling();
+      [1, 2, 3, 4].forEach(n => {
+        const s = document.getElementById(`section-step-${n}`);
+        const t = document.getElementById(`tab-step-${n}`);
+        const cols = { 1: 'bg-slate-900', 2: 'bg-rose-600', 3: 'bg-indigo-600', 4: 'bg-emerald-600' };
+        if (n === step) {
+          s.classList.remove('hidden');
+          t.className = `flex-1 py-2 px-3 rounded-xl text-xs font-bold ${cols[n]} text-white text-center`;
+        } else {
+          s.classList.add('hidden');
+          t.className = 'flex-1 py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 text-center';
+        }
+      });
+      if (step === 2) {
+        renderCompareBoard();
+        startPartnerPolling();
+      }
+      if (step === 3) renderStep3Board();
+      if (step === 4) renderStep4Board();
+      saveAppState();
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    async function submitStep1AndGoStep2() {
+      const role = appState.session.role;
+      const obs = appState.observations[role] || {};
+      const count = Object.keys(obs).length;
+      const gasUrl = loadGasUrl();
+
+      if (gasUrl) {
+        fetch(gasUrl, {
           method: 'POST',
           mode: 'no-cors',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'confirmPairs', pairs })
-        });
-        const newVer = bumpSessionVersion();
-        try { localStorage.setItem(PAIR_CONFIRMED_KEY, '1'); } catch (e) {}
-        updateStudentShareUrl(url);
-        st.textContent = `✅ ${pairs.length}組の専用シート作成をリクエストしました！新しいURL（ID:${newVer}）を生徒に配ってください。`;
-        showToast('ペア確定＆生徒用URLを発行しました！', 'success');
-      } catch (e) {
-        st.textContent = '❌ 送信に失敗しました。';
-        showToast('送信に失敗しました', 'error');
+          body: JSON.stringify({
+            action: 'submit',
+            studentId: appState.session.studentId,
+            partnerId: appState.session.partnerId,
+            role,
+            observations: obs
+          })
+        }).catch(() => {});
+        showToast(`観察記録（${count}部位）を送信しました！STEP 2へ進みます`, 'success');
+      } else {
+        showToast(`観察記録（${count}部位）を共有しました！STEP 2へ進みます`, 'success');
       }
+      setActiveStep(2);
     }
 
-    async function fetchTeacherReports() {
-      const url = loadGasUrl();
-      const box = document.getElementById('teacher-report-list');
-      if (!url) return showToast('先にGAS URLを保存してください', 'error');
-      box.innerHTML = `<div class="p-3 text-center text-slate-400">読み込み中...</div>`;
-      try {
-        const res = await fetch(`${url}?action=getReports&_t=${Date.now()}`);
-        const json = await res.json();
-        const reports = (json && json.ok && json.reports) ? json.reports : [];
-        if (!reports.length) {
-          box.innerHTML = `<div class="p-3 text-center text-slate-400">提出されたレポートはまだありません</div>`;
-          return;
-        }
-        box.innerHTML = reports.map(r => `
-          <div class="px-3 py-2 flex items-center justify-between gap-2">
-            <div>
-              <span class="font-bold text-slate-900">番号: ${r.studentId}</span>
-              <span class="text-slate-400 mx-1">⇄</span>
-              <span class="text-slate-600">${r.partnerId}</span>
-              <span class="ml-2 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 text-[10px] font-bold">違い ${r.diffCount}件</span>
-            </div>
-            <span class="text-[10px] text-slate-400">${String(r.submittedAt || '').slice(0, 16)}</span>
+    function renderCompareBoard() {
+      const meta = PARTS_META[currentComparePart];
+      if (!meta) return;
+      document.getElementById('compare-aquatic-part-name').textContent = meta.name;
+      document.getElementById('compare-terrestrial-part-name').textContent = meta.name;
+      document.getElementById('diff-editor-part-label').textContent = meta.name;
+
+      const hyp = appState.hypotheses[currentComparePart] || { fact: '', hasDiff: null };
+      document.getElementById('input-diff-fact').value = hyp.fact || '';
+      updateDiffButtonsUI(hyp.hasDiff);
+      document.querySelectorAll('#svg-compare-merged .hotspot-group[data-part]').forEach(g => {
+        const h = appState.hypotheses[g.getAttribute('data-part')];
+        g.classList.toggle('has-diff', Boolean(h && h.hasDiff === true));
+      });
+
+      const myRole = appState.session.role === 'terrestrial' ? 'terrestrial' : 'aquatic';
+      const partnerRole = myRole === 'aquatic' ? 'terrestrial' : 'aquatic';
+      const aq = myRole === 'aquatic' ? appState.observations.aquatic[currentComparePart] : appState.observations.terrestrial[partnerRole] ? null : appState.observations.aquatic[currentComparePart];
+      const te = myRole === 'terrestrial' ? appState.observations.terrestrial[currentComparePart] : appState.observations.aquatic[partnerRole] ? null : appState.observations.terrestrial[currentComparePart];
+      const aqObs = appState.observations.aquatic[currentComparePart];
+      const teObs = appState.observations.terrestrial[currentComparePart];
+
+      document.getElementById('compare-aquatic-img-box').innerHTML = (aqObs && aqObs.image)
+        ? `<img src="${aqObs.image}" style="${getTransformCSS(aqObs.transform)}" class="max-h-full max-w-full object-contain">`
+        : `<span class="text-xs text-slate-400">${aqObs ? '観察記録あり（画像なし）' : '未登録'}</span>`;
+      document.getElementById('compare-aquatic-tags').innerHTML = ((aqObs && aqObs.tags) || []).map(t => `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-sky-100 text-sky-800">${t}</span>`).join('');
+      document.getElementById('compare-aquatic-note').textContent = (aqObs && aqObs.note) || 'メモなし';
+
+      document.getElementById('compare-terrestrial-img-box').innerHTML = (teObs && teObs.image)
+        ? `<img src="${teObs.image}" style="${getTransformCSS(teObs.transform)}" class="max-h-full max-w-full object-contain">`
+        : `<span class="text-xs text-slate-400">${teObs ? '観察記録あり（画像なし）' : '未登録'}</span>`;
+      document.getElementById('compare-terrestrial-tags').innerHTML = ((teObs && teObs.tags) || []).map(t => `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-800">${t}</span>`).join('');
+      document.getElementById('compare-terrestrial-note').textContent = (teObs && teObs.note) || 'メモなし';
+
+      void aq;
+      void te;
+      requestAnimationFrame(() => updateCompareConnectorLines(currentComparePart));
+    }
+
+    function previewComparePart(k) { if (!isDiffEditingLocked) { currentComparePart = k; renderCompareBoard(); } }
+    function openDiffEditor(k) {
+      if (isDiffEditingLocked) return;
+      isDiffEditingLocked = true; currentComparePart = k; renderCompareBoard();
+      document.getElementById('diff-editor-hint').classList.add('hidden');
+      document.getElementById('diff-editor-panel').classList.remove('hidden');
+    }
+    function setPartHasDiff(hasDiff) {
+      if (!appState.hypotheses[currentComparePart]) appState.hypotheses[currentComparePart] = { fact: '', hasDiff: null, reason: '', reasonAfter: '' };
+      appState.hypotheses[currentComparePart].hasDiff = hasDiff;
+      updateDiffButtonsUI(hasDiff);
+      document.querySelectorAll('#svg-compare-merged .hotspot-group[data-part]').forEach(g => {
+        const h = appState.hypotheses[g.getAttribute('data-part')];
+        g.classList.toggle('has-diff', Boolean(h && h.hasDiff === true));
+      });
+    }
+    function updateDiffButtonsUI(hasDiff) {
+      document.getElementById('btn-diff-yes').className = hasDiff === true ? 'px-3.5 py-1 rounded-lg text-xs font-bold bg-rose-600 text-white' : 'px-3.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-rose-50 hover:text-rose-700';
+      document.getElementById('btn-diff-no').className = hasDiff === false ? 'px-3.5 py-1 rounded-lg text-xs font-bold bg-slate-700 text-white' : 'px-3.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100';
+    }
+    function commitDiffEdit() {
+      if (!appState.hypotheses[currentComparePart]) appState.hypotheses[currentComparePart] = { fact: '', hasDiff: null, reason: '', reasonAfter: '' };
+      appState.hypotheses[currentComparePart].fact = document.getElementById('input-diff-fact').value;
+      isDiffEditingLocked = false;
+      document.getElementById('diff-editor-panel').classList.add('hidden');
+      document.getElementById('diff-editor-hint').classList.remove('hidden');
+      saveAppState();
+      showToast(`${PARTS_META[currentComparePart].name}の違いを登録しました`, 'success');
+    }
+    function cancelDiffEdit() {
+      isDiffEditingLocked = false;
+      document.getElementById('diff-editor-panel').classList.add('hidden');
+      document.getElementById('diff-editor-hint').classList.remove('hidden');
+    }
+
+    function updateCompareConnectorLines(key) {
+      const container = document.getElementById('compare-side-view');
+      const svg = document.getElementById('svg-compare-merged');
+      if (!container || !svg || container.offsetParent === null) return;
+      const groups = svg.querySelectorAll(`.hotspot-group[data-part="${key}"]`);
+      if (groups.length < 2) return;
+      const cR = container.getBoundingClientRect();
+      const aqR = document.getElementById('compare-card-aquatic').getBoundingClientRect();
+      const teR = document.getElementById('compare-card-terrestrial').getBoundingClientRect();
+      const lR = (groups[0].querySelector('.hotspot-outline') || groups[0]).getBoundingClientRect();
+      const rR = (groups[1].querySelector('.hotspot-outline') || groups[1]).getBoundingClientRect();
+      document.getElementById('connector-line-aquatic').setAttribute('d', `M ${aqR.right - cR.left} ${aqR.top + aqR.height / 2 - cR.top} L ${lR.left + lR.width / 2 - cR.left} ${lR.top + lR.height / 2 - cR.top}`);
+      document.getElementById('connector-dot-aquatic').setAttribute('cx', lR.left + lR.width / 2 - cR.left);
+      document.getElementById('connector-dot-aquatic').setAttribute('cy', lR.top + lR.height / 2 - cR.top);
+      document.getElementById('connector-line-terrestrial').setAttribute('d', `M ${rR.left + rR.width / 2 - cR.left} ${rR.top + rR.height / 2 - cR.top} L ${teR.left - cR.left} ${teR.top + teR.height / 2 - cR.top}`);
+      document.getElementById('connector-dot-terrestrial').setAttribute('cx', rR.left + rR.width / 2 - cR.left);
+      document.getElementById('connector-dot-terrestrial').setAttribute('cy', rR.top + rR.height / 2 - cR.top);
+    }
+
+    function getDiffItems() {
+      return Object.keys(PARTS_META)
+        .filter(k => appState.hypotheses[k] && appState.hypotheses[k].hasDiff === true)
+        .map(k => ({
+          partKey: k, partName: PARTS_META[k].name,
+          fact: appState.hypotheses[k].fact || '',
+          reason: appState.hypotheses[k].reason || '',
+          reasonAfter: appState.hypotheses[k].reasonAfter || '',
+          aqObs: appState.observations.aquatic[k] || null,
+          teObs: appState.observations.terrestrial[k] || null
+        }));
+    }
+
+    function buildCalloutReportHTML(prefix, items, editable) {
+      const leftItems = items.filter((_, i) => i % 2 === 0);
+      const rightItems = items.filter((_, i) => i % 2 === 1);
+
+      const cardHTML = (it) => {
+        const aqText = it.aqObs ? ((it.aqObs.tags || []).join('・') || it.aqObs.note || '観察記録あり') : '未登録';
+        const teText = it.teObs ? ((it.teObs.tags || []).join('・') || it.teObs.note || '観察記録あり') : '未登録';
+        const aqImg = it.aqObs && it.aqObs.image
+          ? `<img src="${it.aqObs.image}" style="${getTransformCSS(it.aqObs.transform)}" class="w-full h-20 object-contain rounded bg-white border border-sky-100">`
+          : `<div class="h-14 flex items-center justify-center rounded bg-white border border-sky-100 text-[10px] text-sky-800 px-1.5 text-center leading-tight">${aqText}</div>`;
+        const teImg = it.teObs && it.teObs.image
+          ? `<img src="${it.teObs.image}" style="${getTransformCSS(it.teObs.transform)}" class="w-full h-20 object-contain rounded bg-white border border-amber-100">`
+          : `<div class="h-14 flex items-center justify-center rounded bg-white border border-amber-100 text-[10px] text-amber-800 px-1.5 text-center leading-tight">${teText}</div>`;
+        return `<div id="${prefix}-card-${it.partKey}" class="relative z-20 rounded-xl border-2 border-rose-200 bg-white p-3 shadow-sm space-y-2">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-1">
+            <span class="font-bold text-slate-900 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>${it.partName}</span>
+            <span class="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded">違いあり</span>
           </div>
-        `).join('');
-      } catch (e) {
-        box.innerHTML = `<div class="p-3 text-center text-rose-600">取得に失敗しました</div>`;
+          <div class="grid grid-cols-2 gap-1.5">
+            <div><div class="text-[9px] font-bold text-sky-700 mb-0.5">コツブムシ（水）</div>${aqImg}</div>
+            <div><div class="text-[9px] font-bold text-amber-700 mb-0.5">ダンゴムシ（陸）</div>${teImg}</div>
+          </div>
+          <div class="text-[11px] bg-slate-50 rounded-lg p-2 border border-slate-200"><span class="font-bold text-slate-700">違い：</span>${it.fact || '未入力'}</div>
+          ${editable ? `
+            <div class="space-y-1.5">
+              <div><label class="block text-[10px] font-bold text-indigo-800 mb-0.5">① ペアでの最初の考察</label>
+                <textarea rows="2" oninput="appState.hypotheses['${it.partKey}'].reason=this.value; saveAppState();" class="w-full rounded-lg border border-indigo-200 bg-indigo-50/30 px-2 py-1 text-[11px]">${it.reason}</textarea></div>
+              <div><label class="block text-[10px] font-bold text-emerald-800 mb-0.5">② 4人班での協議後の考察</label>
+                <textarea rows="2" oninput="appState.hypotheses['${it.partKey}'].reasonAfter=this.value; saveAppState();" class="w-full rounded-lg border border-emerald-300 bg-emerald-50/40 px-2 py-1 text-[11px]">${it.reasonAfter}</textarea></div>
+            </div>` : `
+            <div class="space-y-1.5 text-[11px]">
+              <div class="bg-indigo-50/50 rounded-lg p-2 border border-indigo-100"><span class="font-bold text-indigo-800">① 最初の考察：</span>${it.reason || '未入力'}</div>
+              <div class="bg-emerald-50/60 rounded-lg p-2 border border-emerald-200"><span class="font-bold text-emerald-800">② 協議後の考察：</span>${it.reasonAfter || '未入力'}</div>
+            </div>`}
+        </div>`;
+      };
+
+      const renderMergedSvgInner = () => `
+        <text x="145" y="22" text-anchor="middle" fill="#0284C7" font-size="11" font-weight="bold">コツブムシ（反転）</text>
+        <text x="315" y="22" text-anchor="middle" fill="#B45309" font-size="11" font-weight="bold">オカダンゴムシ</text>
+        ${buildMergedHalf('left', false)}
+        ${buildMergedHalf('right', false)}
+        <line x1="230" y1="28" x2="230" y2="500" stroke="#0F172A" stroke-width="2.6" />
+      `;
+
+      return `
+        <div id="${prefix}-callout-container" class="relative grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
+          <svg id="${prefix}-callout-svg" class="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-10 overflow-visible" aria-hidden="true"></svg>
+          <div class="lg:col-span-4 space-y-3 z-20">
+            ${leftItems.map(cardHTML).join('')}
+          </div>
+          <div class="lg:col-span-4 bg-slate-50/80 rounded-2xl border border-slate-200 p-2 flex flex-col items-center z-20">
+            <div class="text-[10px] font-bold text-slate-600 mb-1">左：コツブムシ（反転） ｜ 右：ダンゴムシ</div>
+            <svg id="${prefix}-merged-svg" viewBox="0 0 460 510" class="w-full max-w-[280px] h-auto select-none">
+              ${renderMergedSvgInner()}
+            </svg>
+            <div class="text-[10px] font-bold text-rose-700 mt-1">● 赤色の部位：違いがある付属肢</div>
+          </div>
+          <div class="lg:col-span-4 space-y-3 z-20">
+            ${rightItems.map(cardHTML).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function openSubmitConfirmModal() {
+      const items = getDiffItems();
+      const body = document.getElementById('submit-confirm-preview-body');
+      const headerInfo = `
+        <div class="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-2">
+          <div class="font-bold text-slate-900">個人番号：${appState.session.studentId} ⇄ ペア：${appState.session.partnerId}</div>
+          <span class="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[11px]">違いあり：${items.length}部位</span>
+        </div>`;
+
+      if (!items.length) {
+        body.innerHTML = headerInfo + `<div class="p-6 text-center bg-white rounded-xl border border-dashed border-slate-300 text-slate-500">「違いがある」と登録された付属肢がまだありません。</div>`;
+      } else {
+        const cards = items.map(it => {
+          const aqImg = it.aqObs && it.aqObs.image
+            ? `<img src="${it.aqObs.image}" style="${getTransformCSS(it.aqObs.transform)}" class="h-20 w-full object-contain bg-white rounded border border-sky-100">`
+            : `<div class="h-14 flex items-center justify-center bg-white rounded border border-sky-100 text-[10px] text-slate-500">${(it.aqObs && (it.aqObs.tags || []).join('・')) || (it.aqObs && it.aqObs.note) || 'メモなし'}</div>`;
+          const teImg = it.teObs && it.teObs.image
+            ? `<img src="${it.teObs.image}" style="${getTransformCSS(it.teObs.transform)}" class="h-20 w-full object-contain bg-white rounded border border-amber-100">`
+            : `<div class="h-14 flex items-center justify-center bg-white rounded border border-amber-100 text-[10px] text-slate-500">${(it.teObs && (it.teObs.tags || []).join('・')) || (it.teObs && it.teObs.note) || 'メモなし'}</div>`;
+          return `
+            <div class="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
+              <div class="font-bold text-slate-900 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>${it.partName}</div>
+              <div class="grid grid-cols-2 gap-2">
+                <div><div class="text-[10px] font-bold text-sky-700 mb-0.5">コツブムシ（水）</div>${aqImg}</div>
+                <div><div class="text-[10px] font-bold text-amber-700 mb-0.5">ダンゴムシ（陸）</div>${teImg}</div>
+              </div>
+              <div class="bg-slate-50 rounded-lg p-2 border border-slate-200 text-[11px]"><strong>違い：</strong>${it.fact || '未入力'}</div>
+              <div class="bg-indigo-50/50 rounded-lg p-2 border border-indigo-100 text-[11px]"><strong>① 最初の考察：</strong>${it.reason || '未入力'}</div>
+              <div class="bg-emerald-50/60 rounded-lg p-2 border border-emerald-200 text-[11px]"><strong>② 協議後の考察：</strong>${it.reasonAfter || '未入力'}</div>
+            </div>`;
+        }).join('');
+        body.innerHTML = headerInfo + `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${cards}</div>`;
+      }
+
+      document.getElementById('submit-confirm-modal').classList.remove('hidden');
+      document.getElementById('submit-confirm-modal').classList.add('flex');
+    }
+
+    function closeSubmitConfirmModal() {
+      document.getElementById('submit-confirm-modal').classList.add('hidden');
+      document.getElementById('submit-confirm-modal').classList.remove('flex');
+    }
+
+    function confirmAndSubmitReport() {
+      closeSubmitConfirmModal();
+      submitFinalReport();
+    }
+
+    async function submitFinalReport() {
+      const items = getDiffItems();
+      const now = new Date();
+      sampleTeacherReports.unshift({
+        studentId: appState.session.studentId,
+        partnerId: appState.session.partnerId,
+        submittedAt: now.toISOString(),
+        diffCount: items.length,
+        items
+      });
+      renderTeacherReports();
+
+      const gasUrl = loadGasUrl();
+      if (gasUrl) {
+        try {
+          await fetch(gasUrl, {
+            method: 'POST',
+            mode: 'no-cors',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              action: 'submitReport',
+              date: now.toISOString().slice(0, 10),
+              studentId: appState.session.studentId,
+              partnerId: appState.session.partnerId,
+              role: appState.session.role,
+              reportData: { items }
+            })
+          });
+        } catch (e) {}
+      }
+
+      // 教員へ提出と同時に、生徒のPCへレポートをPNG画像として自動保存
+      downloadReportAsPng(items, now);
+      showToast('教員に提出し、PCにPNG画像を自動保存しました！', 'success');
+    }
+
+    function drawCalloutLines(prefix, partKeys) {
+      const container = document.getElementById(`${prefix}-callout-container`);
+      const svgLine = document.getElementById(`${prefix}-callout-svg`);
+      const mergedSvg = document.getElementById(`${prefix}-merged-svg`);
+      if (!container || !svgLine || !mergedSvg || container.offsetParent === null) return;
+      const cR = container.getBoundingClientRect();
+      let lines = '';
+      partKeys.forEach((k, idx) => {
+        const card = document.getElementById(`${prefix}-card-${k}`);
+        const groups = mergedSvg.querySelectorAll(`.hotspot-group[data-part="${k}"]`);
+        if (!card || groups.length < 2) return;
+        const isLeftCard = idx % 2 === 0;
+        const cardR = card.getBoundingClientRect();
+        const tR = (groups[isLeftCard ? 0 : 1].querySelector('.hotspot-outline') || groups[isLeftCard ? 0 : 1]).getBoundingClientRect();
+        const x1 = (isLeftCard ? cardR.right : cardR.left) - cR.left, y1 = cardR.top + 28 - cR.top;
+        const x2 = tR.left + tR.width / 2 - cR.left, y2 = tR.top + tR.height / 2 - cR.top;
+        const mx = (x1 + x2) / 2;
+        lines += `<path d="M ${x1} ${y1} C ${mx} ${y1}, ${mx} ${y2}, ${x2} ${y2}" fill="none" stroke="#DC2626" stroke-width="2" stroke-dasharray="4 2" />`;
+        lines += `<circle cx="${x2}" cy="${y2}" r="4.5" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.5" /><circle cx="${x1}" cy="${y1}" r="3.5" fill="#DC2626" />`;
+      });
+      svgLine.innerHTML = lines;
+    }
+
+    function renderStep3Board() {
+      const items = getDiffItems();
+      const el = document.getElementById('step3-diff-list');
+      if (!items.length) { el.innerHTML = `<div class="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-xs text-slate-500">STEP 2で「違いがある」と登録した付属肢がここに表示されます。</div>`; return; }
+      el.innerHTML = buildCalloutReportHTML('step3', items, true);
+      applyDiffHighlightToMergedSvg('step3-merged-svg', items.map(it => it.partKey));
+      requestAnimationFrame(() => drawCalloutLines('step3', items.map(it => it.partKey)));
+    }
+
+    function renderStep4Board() {
+      const items = getDiffItems();
+      const el = document.getElementById('step4-report-list');
+      if (!items.length) { el.innerHTML = `<div class="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-slate-500">まだ比較レポートの内容がありません。</div>`; return; }
+      el.innerHTML = buildCalloutReportHTML('step4', items, false);
+      applyDiffHighlightToMergedSvg('step4-merged-svg', items.map(it => it.partKey));
+      requestAnimationFrame(() => drawCalloutLines('step4', items.map(it => it.partKey)));
+    }
+
+    function applyDiffHighlightToMergedSvg(svgId, partKeys) {
+      const svg = document.getElementById(svgId);
+      if (!svg) return;
+      const keySet = new Set(partKeys || []);
+      svg.querySelectorAll('.hotspot-group[data-part]').forEach(g => {
+        g.classList.toggle('has-diff', keySet.has(g.getAttribute('data-part')));
+      });
+    }
+    function openTeacherReportModal(idx) {
+      const r = sampleTeacherReports[idx];
+      if (!r) return;
+      document.getElementById('teacher-report-modal-title').textContent = `${r.studentId} ⇄ ${r.partnerId}（${new Date(r.submittedAt).toLocaleString('ja-JP')}）`;
+      const body = document.getElementById('teacher-report-modal-body');
+      body.innerHTML = buildCalloutReportHTML('teacher', r.items || [], false);
+      applyDiffHighlightToMergedSvg('teacher-merged-svg', (r.items || []).map(it => it.partKey));
+      document.getElementById('teacher-report-modal').classList.remove('hidden');
+      document.getElementById('teacher-report-modal').classList.add('flex');
+      requestAnimationFrame(() => drawCalloutLines('teacher', (r.items || []).map(it => it.partKey)));
+    }
+
+    function showToast(msg, type = 'info') {
+      const c = document.getElementById('toast-container');
+      const d = document.createElement('div');
+      const cols = { success: 'bg-slate-900 text-white', error: 'bg-rose-600 text-white', info: 'bg-indigo-600 text-white' };
+      d.className = `pointer-events-auto px-4 py-2.5 rounded-xl shadow-lg text-xs font-medium ${cols[type] || cols.info}`;
+      d.textContent = msg; c.appendChild(d);
+      setTimeout(() => d.remove(), 2600);
+    }
+
+    window.addEventListener('resize', () => {
+      updateCompareConnectorLines(currentComparePart);
+      const keys = getDiffItems().map(it => it.partKey);
+      if (!document.getElementById('section-step-3').classList.contains('hidden')) drawCalloutLines('step3', keys);
+      if (!document.getElementById('section-step-4').classList.contains('hidden')) drawCalloutLines('step4', keys);
+    });
+
+    function redrawActiveCallouts() {
+      const keys = getDiffItems().map(it => it.partKey);
+      if (!document.getElementById('section-step-3').classList.contains('hidden')) drawCalloutLines('step3', keys);
+      if (!document.getElementById('section-step-4').classList.contains('hidden')) drawCalloutLines('step4', keys);
+    }
+
+    function getTodayPassword() {
+      const d = new Date();
+      return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function buildSingleSpeciesSvg(role) {
+      const isAq = role === 'aquatic';
+      const prefix = isAq ? 'aq' : 'te';
+      const abdFill = isAq ? '#F3E8FF' : '#E0F2FE';
+      const tailFill = isAq ? '#F3E8FF' : '#FEE2E2';
+      const abdDash = isAq ? 'stroke-dasharray="4 3"' : '';
+      const labelColor = isAq ? '#0284C7' : '#B45309';
+
+      const pereopods = [1, 2, 3, 4, 5, 6, 7].map(i => {
+        const y = 122 + (i - 1) * 28;
+        return `<g class="hotspot-group" onclick="openPartModal('pereopod${i}')" onmouseenter="handlePartHover(event,'pereopod${i}')" onmousemove="moveTooltip(event)" onmouseleave="handlePartLeave()">
+          <rect x="206" y="${y}" width="140" height="24" class="hotspot-hitarea" />
+          <rect x="218" y="${y + 4}" width="22" height="16" rx="4" fill="#CBD5E1" stroke="#0F172A" stroke-width="1.5" class="hotspot-outline" />
+          <text x="270" y="${y + 16}" fill="#15803D" font-size="11" font-weight="bold" class="hotspot-decorative">第${i}胸脚</text>
+          <circle id="status-${prefix}-pereopod${i}" cx="326" cy="${y + 12}" r="5" fill="#CBD5E1" class="hotspot-decorative" />
+        </g>`;
+      }).join('');
+
+      const pleopods = [1, 2, 3, 4, 5].map(i => {
+        const y = 318 + (i - 1) * 22;
+        return `<g class="hotspot-group" onclick="openPartModal('pleopod${i}')" onmouseenter="handlePartHover(event,'pleopod${i}')" onmousemove="moveTooltip(event)" onmouseleave="handlePartLeave()">
+          <rect x="166" y="${y}" width="180" height="19" class="hotspot-hitarea" />
+          <rect x="172" y="${y + 6}" width="76" height="6" rx="2" fill="#94A3B8" stroke="#0F172A" stroke-width="1" class="hotspot-outline" />
+          <text x="270" y="${y + 13}" fill="#0369A1" font-size="10.5" font-weight="bold" class="hotspot-decorative">第${i}腹肢</text>
+          <circle id="status-${prefix}-pleopod${i}" cx="324" cy="${y + 10}" r="4" fill="#CBD5E1" class="hotspot-decorative" />
+        </g>`;
+      }).join('');
+
+      return `
+        <text x="108" y="22" text-anchor="middle" fill="#64748B" font-size="10" font-weight="bold">背面</text>
+        <text x="212" y="22" text-anchor="middle" fill="${labelColor}" font-size="10" font-weight="bold">腹面（クリックして登録）</text>
+        <path d="M 160 44 C 102 44, 62 72, 60 112 L 60 120 L 260 120 L 260 112 C 258 72, 218 44, 160 44 Z" fill="#FFEDD5" />
+        <rect x="58" y="120" width="204" height="196" fill="#DCFCE7" />
+        <rect x="58" y="316" width="204" height="110" fill="${abdFill}" />
+        <polygon points="58,426 262,426 160,484" fill="${tailFill}" />
+        <path d="M 160 44 C 102 44, 62 72, 60 112 L 58 426 L 160 484 L 262 426 L 260 112 C 258 72, 218 44, 160 44 Z" fill="none" stroke="#0F172A" stroke-width="2.2" />
+        <ellipse cx="78" cy="96" rx="9" ry="16" transform="rotate(-14 78 96)" fill="#CBD5E1" stroke="#0F172A" stroke-width="1.6" />
+        <g stroke="#334155" stroke-width="1.2">
+          <line x1="60" y1="120" x2="260" y2="120" /><line x1="59" y1="148" x2="261" y2="148" />
+          <line x1="59" y1="176" x2="261" y2="176" /><line x1="58" y1="204" x2="262" y2="204" />
+          <line x1="58" y1="232" x2="262" y2="232" /><line x1="59" y1="260" x2="261" y2="260" />
+          <line x1="58" y1="288" x2="262" y2="288" /><line x1="58" y1="316" x2="262" y2="316" />
+          <line x1="58" y1="338" x2="262" y2="338" ${abdDash} />
+          <line x1="58" y1="360" x2="262" y2="360" ${abdDash} />
+          <line x1="58" y1="382" x2="262" y2="382" ${abdDash} />
+          <line x1="58" y1="404" x2="262" y2="404" ${abdDash} />
+          <line x1="58" y1="426" x2="262" y2="426" ${abdDash} />
+        </g>
+        <line x1="160" y1="28" x2="160" y2="500" stroke="#0F172A" stroke-width="2.4" />
+        <g class="hotspot-group" onclick="openPartModal('star1')" onmouseenter="handlePartHover(event,'star1')" onmousemove="moveTooltip(event)" onmouseleave="handlePartLeave()">
+          <rect x="164" y="42" width="230" height="28" class="hotspot-hitarea" />
+          <rect x="168" y="51" width="18" height="10" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <rect x="186" y="52" width="18" height="8" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <rect x="204" y="53" width="16" height="6" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <path d="M 220 56 L 288 48" stroke="#0F172A" stroke-width="3" stroke-linecap="round" class="hotspot-outline" />
+          <text x="296" y="53" fill="#C2410C" font-size="11" font-weight="bold" class="hotspot-decorative">第1触角</text>
+          <circle id="status-${prefix}-star1" cx="352" cy="49" r="5" fill="#CBD5E1" class="hotspot-decorative" />
+        </g>
+        <g class="hotspot-group" onclick="openPartModal('star2')" onmouseenter="handlePartHover(event,'star2')" onmousemove="moveTooltip(event)" onmouseleave="handlePartLeave()">
+          <rect x="164" y="70" width="230" height="32" class="hotspot-hitarea" />
+          <rect x="168" y="74" width="16" height="11" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <rect x="184" y="76" width="16" height="10" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <rect x="200" y="78" width="16" height="9" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <rect x="216" y="81" width="14" height="8" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <rect x="230" y="84" width="14" height="7" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <path d="M 244 88 L 316 98" stroke="#0F172A" stroke-width="2.5" stroke-linecap="round" class="hotspot-outline" />
+          <text x="322" y="101" fill="#C2410C" font-size="11" font-weight="bold" class="hotspot-decorative">第2触角</text>
+          <circle id="status-${prefix}-star2" cx="378" cy="97" r="5" fill="#CBD5E1" class="hotspot-decorative" />
+        </g>
+        ${pereopods}
+        ${pleopods}
+        <rect x="108" y="428" width="24" height="44" rx="8" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.5" />
+        <g class="hotspot-group" onclick="openPartModal('tri1')" onmouseenter="handlePartHover(event,'tri1')" onmousemove="moveTooltip(event)" onmouseleave="handlePartLeave()">
+          <rect x="180" y="426" width="130" height="52" class="hotspot-hitarea" />
+          <rect x="188" y="428" width="26" height="44" rx="8" fill="#CBD5E1" stroke="#0F172A" stroke-width="1.6" class="hotspot-outline" />
+          <text x="228" y="456" fill="#B91C1C" font-size="11" font-weight="bold" class="hotspot-decorative">尾肢</text>
+          <circle id="status-${prefix}-tri1" cx="264" cy="452" r="5" fill="#CBD5E1" class="hotspot-decorative" />
+        </g>`;
+    }
+
+    function buildMergedHalf(side, interactive = true) {
+      const isLeft = side === 'left';
+      const abdFill = isLeft ? '#F3E8FF' : '#E0F2FE';
+      const tailFill = isLeft ? '#F3E8FF' : '#FEE2E2';
+      const abdDash = isLeft ? 'stroke-dasharray="4 3"' : '';
+      const transform = isLeft ? 'transform="translate(460, 0) scale(-1, 1)"' : '';
+      const ev = (k) => interactive ? `onmouseenter="previewComparePart('${k}')" onclick="openDiffEditor('${k}')"` : '';
+
+      const pereopods = [1, 2, 3, 4, 5, 6, 7].map(i => {
+        const y = 122 + (i - 1) * 28;
+        return `<g class="hotspot-group" data-part="pereopod${i}" ${ev('pereopod' + i)}>
+          <rect x="276" y="${y}" width="${isLeft ? 60 : 140}" height="24" class="hotspot-hitarea" />
+          <rect x="288" y="${y + 4}" width="22" height="16" rx="4" fill="#CBD5E1" stroke="#0F172A" stroke-width="1.5" class="hotspot-outline" />
+          ${!isLeft ? `<text x="340" y="${y + 16}" fill="#15803D" font-size="11" font-weight="bold" class="hotspot-decorative hotspot-label">第${i}胸脚</text>` : ''}
+        </g>`;
+      }).join('');
+
+      const pleopods = [1, 2, 3, 4, 5].map(i => {
+        const y = 318 + (i - 1) * 22;
+        return `<g class="hotspot-group" data-part="pleopod${i}" ${ev('pleopod' + i)}>
+          <rect x="236" y="${y}" width="${isLeft ? 90 : 180}" height="19" class="hotspot-hitarea" />
+          <rect x="242" y="${y + 6}" width="76" height="6" rx="2" fill="#94A3B8" stroke="#0F172A" stroke-width="1" class="hotspot-outline" />
+          ${!isLeft ? `<text x="340" y="${y + 13}" fill="#0369A1" font-size="10.5" font-weight="bold" class="hotspot-decorative hotspot-label">第${i}腹肢</text>` : ''}
+        </g>`;
+      }).join('');
+
+      return `<g ${transform}>
+        <path d="M 230 44 C 288 44, 328 72, 330 112 L 330 120 L 230 120 Z" fill="#FFEDD5" />
+        <rect x="230" y="120" width="102" height="196" fill="#DCFCE7" />
+        <rect x="230" y="316" width="102" height="110" fill="${abdFill}" />
+        <polygon points="230,426 332,426 230,484" fill="${tailFill}" />
+        <path d="M 230 44 C 288 44, 328 72, 330 112 L 332 426 L 230 484" fill="none" stroke="#0F172A" stroke-width="2.2" />
+        <g stroke="#334155" stroke-width="1.2">
+          <line x1="230" y1="120" x2="330" y2="120" /><line x1="230" y1="148" x2="331" y2="148" />
+          <line x1="230" y1="176" x2="331" y2="176" /><line x1="230" y1="204" x2="332" y2="204" />
+          <line x1="230" y1="232" x2="332" y2="232" /><line x1="230" y1="260" x2="331" y2="260" />
+          <line x1="230" y1="288" x2="332" y2="288" /><line x1="230" y1="316" x2="332" y2="316" />
+          <line x1="230" y1="338" x2="332" y2="338" ${abdDash} />
+          <line x1="230" y1="360" x2="332" y2="360" ${abdDash} />
+          <line x1="230" y1="382" x2="332" y2="382" ${abdDash} />
+          <line x1="230" y1="404" x2="332" y2="404" ${abdDash} />
+          <line x1="230" y1="426" x2="332" y2="426" ${abdDash} />
+        </g>
+        <g class="hotspot-group" data-part="star1" ${ev('star1')}>
+          <rect x="234" y="42" width="${isLeft ? 160 : 210}" height="28" class="hotspot-hitarea" />
+          <rect x="238" y="51" width="18" height="10" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <rect x="256" y="52" width="18" height="8" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <rect x="274" y="53" width="16" height="6" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <path d="M 290 56 L 358 48" stroke="#0F172A" stroke-width="3" stroke-linecap="round" class="hotspot-outline" />
+          ${!isLeft ? `<text x="366" y="53" fill="#C2410C" font-size="11" font-weight="bold" class="hotspot-decorative hotspot-label">第1触角</text>` : ''}
+        </g>
+        <g class="hotspot-group" data-part="star2" ${ev('star2')}>
+          <rect x="234" y="70" width="${isLeft ? 160 : 210}" height="32" class="hotspot-hitarea" />
+          <rect x="238" y="74" width="16" height="11" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <rect x="254" y="76" width="16" height="10" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <rect x="270" y="78" width="16" height="9" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <rect x="286" y="81" width="14" height="8" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <rect x="300" y="84" width="14" height="7" rx="2" fill="#E2E8F0" stroke="#0F172A" stroke-width="1.4" class="hotspot-outline" />
+          <path d="M 314 88 L 386 98" stroke="#0F172A" stroke-width="2.5" stroke-linecap="round" class="hotspot-outline" />
+          ${!isLeft ? `<text x="392" y="101" fill="#C2410C" font-size="11" font-weight="bold" class="hotspot-decorative hotspot-label">第2触角</text>` : ''}
+        </g>
+        ${pereopods}
+        ${pleopods}
+        <g class="hotspot-group" data-part="tri1" ${ev('tri1')}>
+          <rect x="250" y="426" width="${isLeft ? 50 : 120}" height="52" class="hotspot-hitarea" />
+          <rect x="258" y="428" width="26" height="44" rx="8" fill="#CBD5E1" stroke="#0F172A" stroke-width="1.6" class="hotspot-outline" />
+          ${!isLeft ? `<text x="298" y="456" fill="#B91C1C" font-size="11" font-weight="bold" class="hotspot-decorative hotspot-label">尾肢</text>` : ''}
+        </g>
+      </g>`;
+    }
+
+    function initSvgs() {
+      const aqSvg = document.getElementById('svg-aquatic');
+      const teSvg = document.getElementById('svg-terrestrial');
+      const mergedSvg = document.getElementById('svg-compare-merged');
+      const codePreview = document.getElementById('code-gs-preview');
+      if (aqSvg) aqSvg.innerHTML = buildSingleSpeciesSvg('aquatic');
+      if (teSvg) teSvg.innerHTML = buildSingleSpeciesSvg('terrestrial');
+      if (mergedSvg) {
+        mergedSvg.innerHTML = `
+          <text x="145" y="22" text-anchor="middle" fill="#0284C7" font-size="11" font-weight="bold">コツブムシ（反転）</text>
+          <text x="315" y="22" text-anchor="middle" fill="#B45309" font-size="11" font-weight="bold">オカダンゴムシ</text>
+          ${buildMergedHalf('left', true)}
+          ${buildMergedHalf('right', true)}
+          <line x1="230" y1="28" x2="230" y2="500" stroke="#0F172A" stroke-width="2.6" />
+        `;
+      }
+      if (codePreview) codePreview.textContent = CODE_GS_TEXT;
+    }
+
+    let scrollRafId = null;
+    window.addEventListener('scroll', () => {
+      if (scrollRafId) return;
+      scrollRafId = requestAnimationFrame(() => {
+        redrawActiveCallouts();
+        scrollRafId = null;
+      });
+    }, { passive: true });
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initSvgs();
+      applyGasUrlFromQuery();
+      loadGasUrl();
+      restoreAppState();
+      const teacherBody = document.getElementById('teacher-report-modal-body');
+      if (teacherBody) {
+        let modalRafId = null;
+        teacherBody.addEventListener('scroll', () => {
+          if (modalRafId) return;
+          modalRafId = requestAnimationFrame(() => {
+            if (!document.getElementById('teacher-report-modal').classList.contains('hidden')) {
+              const svg = document.getElementById('teacher-merged-svg');
+              if (svg) {
+                const keys = Array.from(svg.querySelectorAll('.hotspot-group.has-diff')).map(g => g.getAttribute('data-part'));
+                drawCalloutLines('teacher', [...new Set(keys)]);
+              }
+            }
+            modalRafId = null;
+          });
+        }, { passive: true });
+      }
+      setInterval(() => {
+        if (!document.getElementById('app-shell').classList.contains('hidden')) {
+          updateProgressUI();
+          if (!document.getElementById('section-step-2').classList.contains('hidden')) renderCompareBoard();
+        }
+      }, 30000);
+    });
+
+    // =========================================================================
+    // 補完：ログイン・教員認証・部位観察モーダル・PNG出力・ツールチップ
+    // =========================================================================
+
+    function getTransformCSS(t) {
+      if (!t) return '';
+      const rot = t.rotate || 0;
+      const sx = t.flipX ? -1 : 1;
+      return `transform: rotate(${rot}deg) scaleX(${sx});`;
+    }
+
+    async function loginByStudentId() {
+      const input = document.getElementById('setup-my-id');
+      const id = ((input && input.value) || '').trim();
+      if (!id) return showToast('個人番号を入力してください', 'error');
+
+      const upper = id.toUpperCase();
+      if (upper === 'A' || upper === 'B') {
+        quickTestLogin(upper);
+        return;
+      }
+
+      // GASにペア設定がある場合は最新を取得
+      const gasUrl = loadGasUrl();
+      let pairs = loadPairs();
+      if (gasUrl) {
+        try {
+          const res = await fetch(`${gasUrl}?action=getPairs&_t=${Date.now()}`);
+          const json = await res.json();
+          if (json && json.ok && Array.isArray(json.pairs)) {
+            pairs = json.pairs;
+            savePairsLocal(pairs);
+          }
+        } catch (e) {}
+      }
+
+      const aqMatch = pairs.find(p => String(p.aqId).trim() === id);
+      const teMatch = pairs.find(p => String(p.teId).trim() === id);
+
+      if (aqMatch) {
+        appState.session = { studentId: id, partnerId: String(aqMatch.teId).trim(), role: 'aquatic', pairVer: getCurrentPairVersion() };
+      } else if (teMatch) {
+        appState.session = { studentId: id, partnerId: String(teMatch.aqId).trim(), role: 'terrestrial', pairVer: getCurrentPairVersion() };
+      } else {
+        // 未登録番号でもログイン可能（ペア未設定）
+        appState.session = { studentId: id, partnerId: 'ペア未設定', role: 'aquatic', pairVer: getCurrentPairVersion() };
+        showToast('ペア設定に未登録の番号です（教員ページで割り当てを確認してください）', 'info');
+      }
+
+      appState.hypotheses = {};
+      enterApp(1);
+      saveAppState();
+      if (aqMatch || teMatch) {
+        showToast(`ログイン：${id}（${appState.session.role === 'aquatic' ? 'コツブムシ' : 'オカダンゴムシ'}担当 ⇄ ペア：${appState.session.partnerId}）`, 'success');
       }
     }
 
     function openTeacherPasswordModal() {
-      document.getElementById('teacher-pw-modal').classList.remove('hidden');
-      document.getElementById('teacher-pw-input').value = '';
+      let loggedIn = false;
+      try { loggedIn = sessionStorage.getItem(TEACHER_SESSION_KEY) === '1'; } catch (e) {}
+      if (loggedIn) {
+        openTeacherModal();
+        return;
+      }
+      const input = document.getElementById('teacher-pw-input');
+      if (input) input.value = '';
+      const modal = document.getElementById('teacher-pw-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => input && input.focus(), 50);
     }
+
     function closeTeacherPasswordModal() {
-      document.getElementById('teacher-pw-modal').classList.add('hidden');
+      const modal = document.getElementById('teacher-pw-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
     }
+
     function verifyTeacherPassword() {
-      const val = (document.getElementById('teacher-pw-input').value || '').trim();
-      const d = new Date();
-      const today = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`;
-      if (val !== today) return showToast(`パスワードが違います（ヒント：${today}）`, 'error');
+      const input = document.getElementById('teacher-pw-input');
+      const pw = ((input && input.value) || '').trim();
+      if (pw !== getTodayPassword()) {
+        return showToast('パスワードが違います（ヒント：本日の日付8桁）', 'error');
+      }
+      try { sessionStorage.setItem(TEACHER_SESSION_KEY, '1'); } catch (e) {}
       closeTeacherPasswordModal();
-      document.getElementById('teacher-gas-url').value = loadGasUrl();
-      document.getElementById('code-gs-preview').textContent = CODE_GS_TEXT;
+      openTeacherModal();
+      showToast('教員用ページにログインしました', 'success');
+    }
+
+    function openTeacherModal() {
+      loadGasUrl();
       renderTeacherPairs();
-      updateStudentShareUrl(loadGasUrl());
-      document.getElementById('teacher-admin-modal').classList.remove('hidden');
+      renderTeacherReports();
+      const modal = document.getElementById('teacher-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
     }
+
     function logoutTeacherModal() {
-      document.getElementById('teacher-admin-modal').classList.add('hidden');
+      try { sessionStorage.removeItem(TEACHER_SESSION_KEY); } catch (e) {}
+      const modal = document.getElementById('teacher-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      showToast('教員用ページからログアウトしました', 'info');
     }
 
-    function saveAppState() {
-      try { localStorage.setItem(APP_SESSION_KEY, JSON.stringify(appState)); } catch (e) {}
-    }
-    function restoreAppState() {
-      try {
-        const raw = localStorage.getItem(APP_SESSION_KEY);
-        if (!raw) return false;
-        const parsed = JSON.parse(raw);
-        if (parsed && parsed.session && parsed.session.studentId) {
-          appState = parsed;
-          return true;
-        }
-      } catch (e) {}
-      return false;
-    }
-
-    function quickTestLogin(type) {
-      appState = {
-        session: type === 'A'
-          ? { studentId: 'A', partnerId: 'B', role: 'aquatic' }
-          : { studentId: 'B', partnerId: 'A', role: 'terrestrial' },
-        observations: { aquatic: {}, terrestrial: {} },
-        hypotheses: {},
-        activeStep: 1
-      };
-      saveAppState();
-      enterApp();
-    }
-
-    function loginByStudentId() {
-      const id = (document.getElementById('login-student-id').value || '').trim();
-      if (!id) return showToast('個人番号を入力してください', 'error');
-      if (id === 'A' || id === 'B') return quickTestLogin(id);
-      const pairs = loadPairs();
-      let found = null;
-      for (const p of pairs) {
-        if (p.aqId === id) { found = { studentId: id, partnerId: p.teId, role: 'aquatic' }; break; }
-        if (p.teId === id) { found = { studentId: id, partnerId: p.aqId, role: 'terrestrial' }; break; }
+    function renderTeacherReports() {
+      const el = document.getElementById('teacher-report-list');
+      if (!el) return;
+      if (!sampleTeacherReports.length) {
+        el.innerHTML = `<div class="px-4 py-4 text-center text-slate-400 text-[11px]">提出済みのレポートはまだありません。</div>`;
+        return;
       }
-      appState = {
-        session: found || { studentId: id, partnerId: 'ペア未設定', role: 'aquatic' },
-        observations: { aquatic: {}, terrestrial: {} },
-        hypotheses: {},
-        activeStep: 1
-      };
-      saveAppState();
-      enterApp();
-    }
-
-    function enterApp() {
-      document.getElementById('login-screen').classList.add('hidden');
-      document.getElementById('main-app').classList.remove('hidden');
-      document.getElementById('header-user-badge').textContent = `個人番号: ${appState.session.studentId}`;
-      document.getElementById('header-partner-badge').textContent = `ペア: ${appState.session.partnerId}`;
-      const rb = document.getElementById('header-role-badge');
-      if (appState.session.role === 'aquatic') {
-        rb.textContent = '水生：イソコツブムシ';
-        rb.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-100 text-sky-800';
-      } else {
-        rb.textContent = '陸生：オカダンゴムシ';
-        rb.className = 'px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800';
-      }
-      setActiveStep(appState.activeStep || 1);
-    }
-
-    function logoutToLogin() {
-      stopPartnerPolling();
-      try { localStorage.removeItem(APP_SESSION_KEY); } catch (e) {}
-      document.getElementById('main-app').classList.add('hidden');
-      document.getElementById('login-screen').classList.remove('hidden');
-    }
-
-    function setActiveStep(step) {
-      appState.activeStep = step;
-      saveAppState();
-      [1, 2, 3, 4].forEach(n => {
-        const panel = document.getElementById(`step-panel-${n}`);
-        if (panel) panel.classList.toggle('hidden', n !== step);
-        const btn = document.querySelector(`.step-tab[data-step="${n}"]`);
-        if (btn) btn.classList.toggle('active', n === step);
-      });
-      if (step === 1) { stopPartnerPolling(); renderStep1(); }
-      if (step === 2) { renderStep2(); startPartnerPolling(); }
-      if (step === 3) { stopPartnerPolling(); renderStep3(); }
-      if (step === 4) { stopPartnerPolling(); renderStep4(); }
-    }
-
-    function getTransformCSS(t) {
-      if (!t) return '';
-      return `rotate(${t.rotate || 0}deg) scaleX(${t.flipX ? -1 : 1})`;
-    }
-
-    function renderStep1() {
-      const grid = document.getElementById('step1-parts-grid');
-      const role = appState.session.role;
-      const obs = appState.observations[role] || {};
-      let done = 0;
-      grid.innerHTML = PARTS.map(p => {
-        const d = obs[p.key];
-        if (d && (d.image || d.note)) done++;
+      el.innerHTML = sampleTeacherReports.map((r, idx) => {
+        const dt = r.submittedAt ? new Date(r.submittedAt).toLocaleString('ja-JP') : '日時不明';
         return `
-          <button type="button" onclick="openPartModal('${p.key}')"
-            class="text-left rounded-2xl border-2 ${d && d.image ? 'border-emerald-400 bg-emerald-50/40' : 'border-slate-200 bg-white'} p-3 hover:border-sky-400 transition space-y-2 shadow-sm">
-            <div class="text-xs font-bold text-slate-900">${p.label}</div>
-            <div class="h-28 rounded-xl bg-slate-100 overflow-hidden flex items-center justify-center border border-slate-200">
-              ${d && d.image
-                ? `<img src="${d.image}" style="transform:${getTransformCSS(d.transform)}" class="w-full h-full object-contain" />`
-                : `<span class="text-[11px] text-slate-400 font-bold">タップして登録</span>`}
+          <div class="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50">
+            <div class="min-w-0">
+              <div class="font-bold text-slate-900 truncate">${r.studentId} ⇄ ${r.partnerId} <span class="ml-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px]">違い ${r.diffCount || 0}部位</span></div>
+              <div class="text-[10px] text-slate-500">${dt}</div>
             </div>
-            <p class="text-[11px] text-slate-500 truncate">${d && d.note ? d.note : 'メモ未入力'}</p>
-          </button>`;
+            <button type="button" onclick="openTeacherReportModal(${idx})" class="px-3 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800 shrink-0">表示</button>
+          </div>`;
       }).join('');
-      document.getElementById('step1-progress-badge').textContent = `${done} / 5 部位`;
+    }
+
+    function closeTeacherReportModal() {
+      const modal = document.getElementById('teacher-report-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function handlePartHover(ev, key) {
+      const meta = PARTS_META[key];
+      if (!meta) return;
+      const tip = document.getElementById('hover-tooltip');
+      const title = document.getElementById('tooltip-title');
+      if (title) title.textContent = meta.name;
+      if (tip) {
+        tip.classList.remove('hidden');
+        moveTooltip(ev);
+      }
+    }
+
+    function moveTooltip(ev) {
+      const tip = document.getElementById('hover-tooltip');
+      if (!tip || tip.classList.contains('hidden')) return;
+      tip.style.left = `${ev.clientX + 14}px`;
+      tip.style.top = `${ev.clientY + 14}px`;
+    }
+
+    function handlePartLeave() {
+      const tip = document.getElementById('hover-tooltip');
+      if (tip) tip.classList.add('hidden');
     }
 
     function openPartModal(partKey) {
-      const p = PARTS.find(x => x.key === partKey);
-      const role = appState.session.role;
-      const d = (appState.observations[role] && appState.observations[role][partKey]) || {};
-      modalContext.partKey = partKey;
-      modalContext.tempImage = d.image || null;
-      modalContext.tempTransform = d.transform ? { ...d.transform } : { rotate: 0, flipX: false };
-      document.getElementById('modal-part-title').textContent = `${p.label} の観察記録`;
-      document.getElementById('modal-note-input').value = d.note || '';
+      const meta = PARTS_META[partKey];
+      if (!meta) return;
+      const role = appState.session.role || 'aquatic';
+      const isAq = role === 'aquatic';
+      const existing = (appState.observations[role] && appState.observations[role][partKey]) || {};
+
+      modalContext = {
+        part: partKey,
+        tempImage: existing.image || null,
+        tempTags: Array.isArray(existing.tags) ? [...existing.tags] : [],
+        tempTransform: existing.transform ? { ...existing.transform } : { rotate: 0, flipX: false }
+      };
+
+      const header = document.getElementById('modal-header-bg');
+      const badge = document.getElementById('modal-role-badge');
+      if (header) header.className = `px-5 py-3.5 border-b flex items-center justify-between ${isAq ? 'bg-sky-50 border-sky-200' : 'bg-amber-50 border-amber-200'}`;
+      if (badge) {
+        badge.textContent = isAq ? 'コツブムシ（水生）' : 'オカダンゴムシ（陸生）';
+        badge.className = `inline-block px-2 py-0.5 rounded text-[11px] font-bold text-white mb-0.5 ${isAq ? 'bg-sky-600' : 'bg-amber-600'}`;
+      }
+      document.getElementById('modal-part-title').textContent = meta.name;
+      document.getElementById('modal-part-guide').textContent = meta.guide;
+      document.getElementById('modal-note-input').value = existing.note || '';
+      document.getElementById('modal-file-input').value = '';
+
       renderModalPreview();
-      document.getElementById('part-modal').classList.remove('hidden');
+      renderModalTags(meta.tags || []);
+
+      const modal = document.getElementById('part-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
     }
 
     function closePartModal() {
-      document.getElementById('part-modal').classList.add('hidden');
+      const modal = document.getElementById('part-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
     }
 
     function renderModalPreview() {
       const wrap = document.getElementById('modal-preview-wrapper');
+      if (!wrap) return;
       if (modalContext.tempImage) {
-        wrap.innerHTML = `<img src="${modalContext.tempImage}" style="transform:${getTransformCSS(modalContext.tempTransform)}" class="max-h-full max-w-full object-contain" />`;
+        wrap.innerHTML = `<img src="${modalContext.tempImage}" style="${getTransformCSS(modalContext.tempTransform)}" class="max-h-full max-w-full object-contain">`;
       } else {
-        wrap.innerHTML = `<div class="text-center text-xs text-slate-400 p-4">ここに画像をドラッグ＆ドロップ<br>または下のボタンから選択</div>`;
+        wrap.innerHTML = `<span class="text-slate-400">まだ画像が選択されていません（ここにドラッグ＆ドロップ可）</span>`;
       }
     }
 
     function handleModalDragOver(ev) {
       ev.preventDefault();
-      document.getElementById('modal-preview-wrapper').classList.add('drag-active');
+      const wrap = document.getElementById('modal-preview-wrapper');
+      if (wrap) wrap.classList.add('border-sky-500', 'bg-sky-50');
     }
-    function handleModalDragLeave() {
-      document.getElementById('modal-preview-wrapper').classList.remove('drag-active');
+
+    function handleModalDragLeave(ev) {
+      ev.preventDefault();
+      const wrap = document.getElementById('modal-preview-wrapper');
+      if (wrap) wrap.classList.remove('border-sky-500', 'bg-sky-50');
     }
+
     function handleModalDrop(ev) {
       ev.preventDefault();
-      ev.stopPropagation();
-      handleModalDragLeave();
+      const wrap = document.getElementById('modal-preview-wrapper');
+      if (wrap) wrap.classList.remove('border-sky-500', 'bg-sky-50');
       const file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
-      if (file) processImageFile(file);
+      if (!file || !file.type.startsWith('image/')) return showToast('画像ファイルをドロップしてください', 'error');
+      loadImageFileToModal(file);
     }
 
-    function handleImageUpload(ev) {
-      const file = ev.target.files && ev.target.files[0];
-      if (file) processImageFile(file);
+    function renderModalTags(tags) {
+      const box = document.getElementById('modal-quick-tags');
+      if (!box) return;
+      box.innerHTML = tags.map(t => {
+        const active = modalContext.tempTags.includes(t);
+        const cls = active
+          ? 'bg-slate-900 text-white border-slate-900'
+          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100';
+        return `<button type="button" onclick="toggleModalTag('${t.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-full border text-[11px] font-medium transition ${cls}">${t}</button>`;
+      }).join('');
     }
 
-    function processImageFile(file) {
-      if (!file.type.startsWith('image/')) return showToast('画像ファイルを選択してください', 'error');
+    function toggleModalTag(tag) {
+      const idx = modalContext.tempTags.indexOf(tag);
+      if (idx >= 0) modalContext.tempTags.splice(idx, 1);
+      else modalContext.tempTags.push(tag);
+      const meta = PARTS_META[modalContext.part];
+      renderModalTags((meta && meta.tags) || []);
+    }
+
+    function loadImageFileToModal(file) {
       const reader = new FileReader();
       reader.onload = (e) => {
         const img = new Image();
         img.onload = () => {
-          const maxW = 480;
+          const maxW = 800;
           const scale = img.width > maxW ? maxW / img.width : 1;
           const c = document.createElement('canvas');
           c.width = Math.round(img.width * scale);
           c.height = Math.round(img.height * scale);
           c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-          modalContext.tempImage = c.toDataURL('image/jpeg', 0.6);
+          modalContext.tempImage = c.toDataURL('image/jpeg', 0.8);
           modalContext.tempTransform = { rotate: 0, flipX: false };
           renderModalPreview();
-          showToast('画像を読み込みました（共有用に最適化済み）', 'success');
         };
         img.src = e.target.result;
       };
       reader.readAsDataURL(file);
     }
 
-    function transformModalImage(mode) {
+    function handleImageUpload(ev) {
+      const file = ev.target && ev.target.files && ev.target.files[0];
+      if (!file) return;
+      loadImageFileToModal(file);
+    }
+
+    function transformModalImage(op) {
       if (!modalContext.tempImage) return;
-      if (mode === 'rotate') modalContext.tempTransform.rotate = (modalContext.tempTransform.rotate + 90) % 360;
-      if (mode === 'flipX') modalContext.tempTransform.flipX = !modalContext.tempTransform.flipX;
+      if (op === 'rotL') modalContext.tempTransform.rotate = (modalContext.tempTransform.rotate - 90) % 360;
+      if (op === 'rotR') modalContext.tempTransform.rotate = (modalContext.tempTransform.rotate + 90) % 360;
+      if (op === 'flip') modalContext.tempTransform.flipX = !modalContext.tempTransform.flipX;
       renderModalPreview();
     }
+
     function clearModalImage() {
       modalContext.tempImage = null;
+      modalContext.tempTransform = { rotate: 0, flipX: false };
+      document.getElementById('modal-file-input').value = '';
       renderModalPreview();
     }
 
     function savePartData() {
-      const role = appState.session.role;
+      const role = appState.session.role || 'aquatic';
       if (!appState.observations[role]) appState.observations[role] = {};
-      appState.observations[role][modalContext.partKey] = {
+      const note = document.getElementById('modal-note-input').value || '';
+      appState.observations[role][modalContext.part] = {
         image: modalContext.tempImage,
+        tags: [...modalContext.tempTags],
         transform: { ...modalContext.tempTransform },
-        note: (document.getElementById('modal-note-input').value || '').trim()
+        note
       };
       saveAppState();
+      updateProgressUI();
       closePartModal();
-      renderStep1();
-      showToast('保存しました', 'success');
+      showToast(`${PARTS_META[modalContext.part].name}の記録を保存しました`, 'success');
     }
 
-    async function submitStep1AndGoStep2() {
-      const url = loadGasUrl();
-      const role = appState.session.role;
-      setActiveStep(2);
-      if (url && appState.session.partnerId !== 'ペア未設定') {
-        try {
-          await fetch(url, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'submit',
-              studentId: appState.session.studentId,
-              partnerId: appState.session.partnerId,
-              role,
-              observations: appState.observations[role] || {}
-            })
-          });
-          showToast('観察データをGASへ送信しました', 'success');
-        } catch (e) {}
-      }
-    }
-
-    function updatePartnerWaitingUI(waiting) {
-      const b = document.getElementById('partner-waiting-banner');
-      if (b) b.classList.toggle('hidden', !waiting);
-    }
-
-    async function fetchPartnerObservations() {
-      const partnerId = appState.session.partnerId;
-      const myId = appState.session.studentId;
-      const partnerRole = appState.session.role === 'aquatic' ? 'terrestrial' : 'aquatic';
-      const url = loadGasUrl();
-      if (!url || !partnerId || partnerId === 'ペア未設定') {
-        const localOk = Object.keys(appState.observations[partnerRole] || {}).length > 0;
-        updatePartnerWaitingUI(!localOk && partnerId !== 'ペア未設定');
-        return localOk;
-      }
+    function downloadReportAsPng(items, nowDate) {
       try {
-        const res = await fetch(`${url}?action=getPartnerData&myId=${encodeURIComponent(myId)}&studentId=${encodeURIComponent(partnerId)}&_t=${Date.now()}`);
-        const json = await res.json();
-        if (json && json.ok && json.observations && Object.keys(json.observations).length > 0) {
-          appState.observations[partnerRole] = json.observations;
-          saveAppState();
-          updatePartnerWaitingUI(false);
-          renderStep2();
-          return true;
-        }
-      } catch (e) {}
-      updatePartnerWaitingUI(true);
-      return false;
-    }
+        const list = items || getDiffItems();
+        const dt = nowDate || new Date();
+        const canvas = document.createElement('canvas');
+        const W = 1200;
+        const rowH = 145;
+        const H = Math.max(520, 170 + list.length * rowH + 60);
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
 
-    function startPartnerPolling() {
-      stopPartnerPolling();
-      fetchPartnerObservations();
-      partnerPollTimer = setInterval(async () => {
-        if (appState.activeStep !== 2) return stopPartnerPolling();
-        const ok = await fetchPartnerObservations();
-        if (ok) stopPartnerPolling();
-      }, 3000);
-    }
-    function stopPartnerPolling() {
-      if (partnerPollTimer) { clearInterval(partnerPollTimer); partnerPollTimer = null; }
-    }
+        ctx.fillStyle = '#F8F9FA';
+        ctx.fillRect(0, 0, W, H);
 
-    function toggleDiff(partKey) {
-      if (!appState.hypotheses[partKey]) appState.hypotheses[partKey] = { hasDiff: false, text: '' };
-      appState.hypotheses[partKey].hasDiff = !appState.hypotheses[partKey].hasDiff;
-      saveAppState();
-      renderStep2();
-    }
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(0, 0, W, 100);
+        ctx.fillStyle = '#38BDF8';
+        ctx.font = 'bold 16px "Noto Sans JP", sans-serif';
+        ctx.fillText('等脚類 水陸比較マトリクス＆仮説検証ボード 提出レポート', 40, 38);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 24px "Noto Sans JP", sans-serif';
+        ctx.fillText(`個人番号：${appState.session.studentId}  ⇄  ペア：${appState.session.partnerId}`, 40, 76);
+        ctx.textAlign = 'right';
+        ctx.font = '15px "Noto Sans JP", sans-serif';
+        ctx.fillStyle = '#CBD5E1';
+        ctx.fillText(`提出日時：${dt.toLocaleString('ja-JP')} ｜ 違いあり：${list.length}部位`, W - 40, 74);
+        ctx.textAlign = 'left';
 
-    function renderStep2() {
-      const box = document.getElementById('step2-compare-list');
-      box.innerHTML = PARTS.map(p => {
-        const aq = (appState.observations.aquatic && appState.observations.aquatic[p.key]) || {};
-        const te = (appState.observations.terrestrial && appState.observations.terrestrial[p.key]) || {};
-        const hasDiff = !!(appState.hypotheses[p.key] && appState.hypotheses[p.key].hasDiff);
-        return `
-          <div class="bg-white rounded-2xl border-2 ${hasDiff ? 'border-rose-400' : 'border-slate-200'} p-4 space-y-3 shadow-sm">
-            <div class="flex items-center justify-between">
-              <h3 class="text-sm font-bold text-slate-900">${p.label}</h3>
-              <button type="button" onclick="toggleDiff('${p.key}')"
-                class="px-3 py-1 rounded-full text-xs font-bold border ${hasDiff ? 'bg-rose-600 text-white border-rose-600' : 'bg-white text-slate-600 border-slate-300 hover:bg-slate-50'}">
-                ${hasDiff ? '✅ 違いあり' : '＋ 違いありとマーク'}
-              </button>
-            </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <div class="rounded-xl border border-sky-200 bg-sky-50/40 p-2.5 space-y-1.5">
-                <div class="text-[11px] font-bold text-sky-800">水生：イソコツブムシ</div>
-                <div class="h-36 bg-white rounded-lg border border-sky-100 flex items-center justify-center overflow-hidden">
-                  ${aq.image ? `<img src="${aq.image}" style="transform:${getTransformCSS(aq.transform)}" class="max-h-full max-w-full object-contain" />` : `<span class="text-xs text-slate-400">未登録</span>`}
-                </div>
-                <p class="text-[11px] text-slate-600">${aq.note || 'メモなし'}</p>
-              </div>
-              <div class="rounded-xl border border-amber-200 bg-amber-50/40 p-2.5 space-y-1.5">
-                <div class="text-[11px] font-bold text-amber-800">陸生：オカダンゴムシ</div>
-                <div class="h-36 bg-white rounded-lg border border-amber-100 flex items-center justify-center overflow-hidden">
-                  ${te.image ? `<img src="${te.image}" style="transform:${getTransformCSS(te.transform)}" class="max-h-full max-w-full object-contain" />` : `<span class="text-xs text-slate-400">未登録</span>`}
-                </div>
-                <p class="text-[11px] text-slate-600">${te.note || 'メモなし'}</p>
-              </div>
-            </div>
-          </div>`;
-      }).join('');
-    }
+        list.forEach((it, i) => {
+          const y = 130 + i * rowH;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.strokeStyle = '#E2E8F0';
+          ctx.lineWidth = 2;
+          ctx.fillRect(40, y, W - 80, rowH - 16);
+          ctx.strokeRect(40, y, W - 80, rowH - 16);
 
-    function renderStep3() {
-      const box = document.getElementById('step3-hypotheses-list');
-      const diffs = PARTS.filter(p => appState.hypotheses[p.key] && appState.hypotheses[p.key].hasDiff);
-      if (!diffs.length) {
-        box.innerHTML = `<div class="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">STEP 2で「違いあり」とマークされた部位がまだありません。</div>`;
-        return;
-      }
-      box.innerHTML = diffs.map(p => {
-        const h = appState.hypotheses[p.key] || { text: '' };
-        return `
-          <div class="bg-white rounded-2xl border border-rose-200 p-4 space-y-2 shadow-sm">
-            <h3 class="text-sm font-bold text-rose-700">${p.label}（違いの理由・仮説）</h3>
-            <textarea rows="3" oninput="appState.hypotheses['${p.key}'].text=this.value; saveAppState();"
-              placeholder="水中・陸上の環境の違いと結びつけて書いてみよう"
-              class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-rose-500">${h.text || ''}</textarea>
-          </div>`;
-      }).join('');
-    }
+          ctx.fillStyle = '#DC2626';
+          ctx.fillRect(40, y, 8, rowH - 16);
 
-    function renderStep4() {
-      const diffs = PARTS.filter(p => appState.hypotheses[p.key] && appState.hypotheses[p.key].hasDiff);
-      document.getElementById('step4-report-preview').innerHTML = `
-        <div class="space-y-4">
-          <div class="border-b border-slate-200 pb-2">
-            <h3 class="text-base font-bold text-slate-900">比較レポート（番号: ${appState.session.studentId} ⇄ ${appState.session.partnerId}）</h3>
-            <p class="text-xs text-slate-500">違いが見つかった部位：${diffs.length}件</p>
-          </div>
-          ${diffs.length ? diffs.map(p => `
-            <div class="rounded-xl border border-slate-200 p-3 bg-slate-50">
-              <div class="text-xs font-bold text-rose-700 mb-1">${p.label}</div>
-              <p class="text-xs text-slate-700 whitespace-pre-wrap">${(appState.hypotheses[p.key] && appState.hypotheses[p.key].text) || '（未入力）'}</p>
-            </div>`).join('') : `<p class="text-xs text-slate-400">違いの記録はまだありません。</p>`}
-        </div>`;
-    }
+          ctx.fillStyle = '#0F172A';
+          ctx.font = 'bold 18px "Noto Sans JP", sans-serif';
+          ctx.fillText(`● ${it.partName}`, 64, y + 32);
 
-    async function submitFinalReport() {
-      const url = loadGasUrl();
-      const items = PARTS.filter(p => appState.hypotheses[p.key] && appState.hypotheses[p.key].hasDiff).map(p => ({
-        part: p.label,
-        text: (appState.hypotheses[p.key] && appState.hypotheses[p.key].text) || ''
-      }));
-      if (!url) return showToast('GAS URLが未登録のためローカルのみ保存しました', 'info');
-      try {
-        await fetch(url, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'submitReport',
-            studentId: appState.session.studentId,
-            partnerId: appState.session.partnerId,
-            reportData: { items }
-          })
+          ctx.fillStyle = '#334155';
+          ctx.font = '14px "Noto Sans JP", sans-serif';
+          ctx.fillText(`違い：${(it.fact || '未入力').slice(0, 68)}`, 64, y + 62);
+          ctx.fillStyle = '#3730A3';
+          ctx.fillText(`① 最初の考察：${(it.reason || '未入力').slice(0, 64)}`, 64, y + 88);
+          ctx.fillStyle = '#065F46';
+          ctx.fillText(`② 協議後の考察：${(it.reasonAfter || '未入力').slice(0, 63)}`, 64, y + 114);
         });
-        showToast('レポートをGASへ提出しました！', 'success');
-      } catch (e) {
-        showToast('提出に失敗しました', 'error');
-      }
-    }
 
-    function downloadReportAsPng() {
-      const c = document.getElementById('png-export-canvas');
-      c.width = 1000; c.height = 600;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1000, 600);
-      ctx.fillStyle = '#0f172a'; ctx.fillRect(0, 0, 1000, 80);
-      ctx.fillStyle = '#ffffff'; ctx.font = 'bold 26px sans-serif';
-      ctx.fillText(`等脚類 水陸比較レポート（${appState.session.studentId} ⇄ ${appState.session.partnerId}）`, 32, 50);
-      const diffs = PARTS.filter(p => appState.hypotheses[p.key] && appState.hypotheses[p.key].hasDiff);
-      let y = 130;
-      ctx.fillStyle = '#0f172a'; ctx.font = 'bold 18px sans-serif';
-      if (!diffs.length) ctx.fillText('違いの記録はありません。', 32, y);
-      diffs.forEach(p => {
-        ctx.fillStyle = '#be123c'; ctx.font = 'bold 18px sans-serif';
-        ctx.fillText(p.label, 32, y); y += 26;
-        ctx.fillStyle = '#334155'; ctx.font = '15px sans-serif';
-        ctx.fillText(((appState.hypotheses[p.key] && appState.hypotheses[p.key].text) || '（未入力）').slice(0, 56), 44, y);
-        y += 44;
-      });
-      const a = document.createElement('a');
-      a.download = `isopod_report_${appState.session.studentId}.png`;
-      a.href = c.toDataURL('image/png');
-      a.click();
-      showToast('PNGレポートを保存しました！', 'success');
+        const a = document.createElement('a');
+        a.download = `isopod_report_${appState.session.studentId}_${dt.toISOString().slice(0, 10)}.png`;
+        a.href = canvas.toDataURL('image/png');
+        a.click();
+      } catch (e) {}
     }
-
-    window.addEventListener('DOMContentLoaded', () => {
-      applyGasUrlFromQuery();
-      if (restoreAppState()) enterApp();
-    });
   </script>
 </body>
 </html>
