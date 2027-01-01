@@ -300,6 +300,26 @@
           </div>
           <p id="teacher-gas-status" class="text-[11px] text-slate-500"></p>
           <p class="text-[10px] text-slate-400">※ 保存したURLは、教員がログアウトしても消えず、別のURLに貼り替えて保存するまで維持されます。</p>
+
+          <!-- 生徒配布用URL 自動発行ボックス -->
+          <div id="student-share-url-box" class="hidden rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-bold text-emerald-900 text-[11px]">🔗 生徒配布用URL（このURLを生徒に渡してください）</span>
+              <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">GAS自動連携</span>
+            </div>
+            <div class="flex gap-2">
+              <input type="text" id="student-share-url-input" readonly
+                class="flex-1 rounded-lg border border-emerald-300 bg-white px-2.5 py-1.5 text-[11px] text-slate-700 font-mono outline-none">
+              <button type="button" onclick="copyStudentShareUrl()"
+                class="px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shrink-0">
+                📋 コピー
+              </button>
+            </div>
+            <p class="text-[10px] text-emerald-800">
+              ※ 生徒はこのURLを開くだけで、先生のスプレッドシート（GAS）に最初から接続された状態で作業・提出できます。
+            </p>
+          </div>
+
           <details class="group rounded-xl border border-indigo-200 bg-indigo-50/40 overflow-hidden">
             <summary class="cursor-pointer select-none px-3.5 py-2.5 flex items-center justify-between font-bold text-indigo-800 hover:bg-indigo-50 list-none">
               <span>📘 GASのURL取得・デプロイ手順を見る</span>
@@ -559,10 +579,48 @@ function doPost(e) {
             ? '✅ 保存済みのGAS URLが読み込まれています'
             : '※ 未設定（ローカルのプレビュー・サンプルデータで動作します）';
         }
+        updateStudentShareUrlUI(saved);
         return saved;
       } catch (e) {
         return '';
       }
+    }
+
+    function updateStudentShareUrlUI(gasUrl) {
+      const box = document.getElementById('student-share-url-box');
+      const shareInput = document.getElementById('student-share-url-input');
+      if (!box || !shareInput) return;
+      const trimmed = (gasUrl || '').trim();
+      if (!trimmed) {
+        box.classList.add('hidden');
+        shareInput.value = '';
+        return;
+      }
+      const baseUrl = window.location.origin + window.location.pathname;
+      shareInput.value = `${baseUrl}?gas=${encodeURIComponent(trimmed)}`;
+      box.classList.remove('hidden');
+    }
+
+    function copyStudentShareUrl() {
+      const shareInput = document.getElementById('student-share-url-input');
+      if (!shareInput || !shareInput.value) return;
+      const ta = document.createElement('textarea');
+      ta.value = shareInput.value;
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+      showToast('生徒配布用URLをコピーしました！', 'success');
+    }
+
+    function applyGasUrlFromQuery() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const gasFromUrl = (params.get('gas') || '').trim();
+        if (gasFromUrl && /^https:\/\/script\.google\.com\//.test(gasFromUrl)) {
+          localStorage.setItem(GAS_URL_STORAGE_KEY, gasFromUrl);
+        }
+      } catch (e) {}
     }
 
     function saveGasUrl() {
@@ -590,8 +648,10 @@ function doPost(e) {
         const res = await fetch(`${url}?action=ping`);
         const json = await res.json();
         if (json && json.ok) {
-          if (status) status.textContent = `✅ GAS接続OK！（応答時刻：${new Date().toLocaleTimeString('ja-JP')}）`;
-          showToast('GASと正常に接続できました！', 'success');
+          localStorage.setItem(GAS_URL_STORAGE_KEY, url);
+          updateStudentShareUrlUI(url);
+          if (status) status.textContent = `✅ GAS接続OK！（応答時刻：${new Date().toLocaleTimeString('ja-JP')}）生徒配布用URLを発行しました。`;
+          showToast('GASと正常に接続できました！生徒配布用URLをコピーして配布できます', 'success');
         } else {
           throw new Error('unexpected response');
         }
@@ -1638,6 +1698,7 @@ function doPost(e) {
 
     window.addEventListener('DOMContentLoaded', () => {
       initSvgs();
+      applyGasUrlFromQuery();
       loadGasUrl();
       restoreAppState();
       const teacherBody = document.getElementById('teacher-report-modal-body');
