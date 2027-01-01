@@ -315,44 +315,44 @@
                 📋 コピー
               </button>
             </div>
-            <p class="text-[10px] text-emerald-800">
-              ※ 生徒はこのURLを開くだけで、先生のスプレッドシート（GAS）に最初から接続された状態で作業・提出できます。
-            </p>
-          </div>
-
-          <details class="group rounded-xl border border-indigo-200 bg-indigo-50/40 overflow-hidden">
-            <summary class="cursor-pointer select-none px-3.5 py-2.5 flex items-center justify-between font-bold text-indigo-800 hover:bg-indigo-50 list-none">
-              <span>📘 GASのURL取得・デプロイ手順を見る</span>
-              <span class="text-indigo-500 text-[11px] transition-transform group-open:rotate-180">▼</span>
-            </summary>
-            <div class="px-4 pb-4 pt-2 border-t border-indigo-100 bg-white text-[11px] text-slate-700 space-y-2.5 leading-relaxed">
-              <ol class="list-decimal list-inside space-y-1.5">
-                <li>Googleドライブで<strong>新しいスプレッドシート</strong>を1つ作成します。</li>
-                <li>上部メニューの <strong>「拡張機能」→「Apps Script」</strong> を開きます。</li>
-                <li>
-                  <div class="flex items-center justify-between mt-1 mb-1">
-                    <span>下の <strong><code>Code.gs</code></strong> をコピーし、エディタの内容をすべて消して貼り付け・保存します。</span>
-                    <button type="button" onclick="copyCodeGs()" class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold hover:bg-slate-700">📋 コピー</button>
-                  </div>
-                  <pre id="code-gs-preview" class="bg-slate-900 text-slate-100 p-2.5 rounded-lg overflow-x-auto max-h-36 text-[10px] font-mono leading-relaxed"></pre>
-                </li>
-                <li>右上の <strong>「デプロイ」→「新しいデプロイ」</strong> をクリックします。</li>
-                <li>種類（歯車アイコン）で <strong>「ウェブアプリ」</strong> を選び、<strong>次のユーザーとして実行：「自分」</strong>／<strong>アクセスできるユーザー：「全員」</strong>（または組織内）に設定して「デプロイ」を押します。</li>
-                <li>初回のみ承認画面が出たら、<strong>「アクセスを承認」→ アカウント選択 →「詳細」→「安全ではないページに移動」→「許可」</strong>の順に進みます。</li>
-                <li>表示された <strong>ウェブアプリのURL（<code>https://script.google.com/macros/s/.../exec</code>）</strong> を上の入力欄に貼り付け「保存」を押せば完了です！</li>
-              </ol>
+        <!-- 2. ペア・担当種の割り当て設定 -->
+        <div class="space-y-3 border-b border-slate-200 pb-4">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h3 class="font-bold text-slate-900">2. ペア・担当種の割り当て設定</h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">登録した個人番号で生徒がログインすると、自動で担当種とペア相手が割り当てられます。</p>
             </div>
-          </details>
+            <button type="button" onclick="syncPairsFromGas()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 font-bold hover:bg-slate-200">
+              🔄 GASからペア取得
+            </button>
+          </div>
+          <div class="flex flex-wrap sm:flex-nowrap gap-2 items-end bg-slate-50 p-3 rounded-xl border border-slate-200">
+            <div class="flex-1 min-w-[120px]">
+              <label class="block text-[10px] font-bold text-sky-800 mb-1">水生（コツブムシ）個人番号</label>
+              <input type="text" id="pair-aq-input" placeholder="例：2301"
+                class="w-full rounded-lg border border-sky-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-sky-500">
+            </div>
+            <div class="pb-1.5 font-bold text-slate-400">⇄</div>
+            <div class="flex-1 min-w-[120px]">
+              <label class="block text-[10px] font-bold text-amber-800 mb-1">陸生（ダンゴムシ）個人番号</label>
+              <input type="text" id="pair-te-input" placeholder="例：2302"
+                class="w-full rounded-lg border border-amber-300 bg-white px-2.5 py-1.5 text-xs outline-none focus:border-amber-500">
+            </div>
+            <button type="button" onclick="addTeacherPair()" class="px-4 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold hover:bg-slate-800 shrink-0 h-[30px]">
+              ＋ ペア追加
+            </button>
+          </div>
+          <div id="teacher-pair-list" class="border border-slate-200 rounded-xl divide-y divide-slate-100 bg-white max-h-40 overflow-y-auto"></div>
         </div>
 
-        <!-- 2. 提出済み共有レポート一覧 -->
+        <!-- 3. 提出済み共有レポート一覧 -->
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <div>
-              <h3 class="font-bold text-slate-900">2. 提出済み共有レポート一覧</h3>
+              <h3 class="font-bold text-slate-900">3. 提出済み共有レポート一覧</h3>
               <p class="text-[11px] text-slate-500 mt-0.5">「表示」を押すと、中央モデル＋引き出し線付きで詳細が開きます。</p>
             </div>
-            <button type="button" onclick="renderTeacherReports(); showToast('最新のレポート一覧を取得しました', 'info')" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold hover:bg-indigo-100">
+            <button type="button" onclick="fetchTeacherReports()" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold hover:bg-indigo-100">
               🔄 最新を取得
             </button>
           </div>
@@ -476,15 +476,34 @@ function getOrCreateSheet_(name, headers) {
 
 function doGet(e) {
   const action = (e && e.parameter && e.parameter.action) || 'ping';
+  if (action === 'getPairs') {
+    const sh = getOrCreateSheet_(SHEET_PAIRS, ['水生(コツブムシ)番号', '陸生(ダンゴムシ)番号']);
+    const rows = sh.getDataRange().getValues().slice(1);
+    const pairs = rows.filter(r => r[0] && r[1]).map(r => ({ aqId: String(r[0]).trim(), teId: String(r[1]).trim() }));
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, pairs })).setMimeType(ContentService.MimeType.JSON);
+  }
+  if (action === 'getPartnerData') {
+    const targetId = String((e && e.parameter && e.parameter.studentId) || '').trim();
+    const sh = getOrCreateSheet_(SHEET_SUBMISSIONS, ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
+    const rows = sh.getDataRange().getValues().slice(1);
+    let latest = null;
+    for (let i = rows.length - 1; i >= 0; i--) {
+      if (String(rows[i][1]).trim() === targetId) {
+        try { latest = JSON.parse(rows[i][4] || '{}'); } catch (err) { latest = {}; }
+        break;
+      }
+    }
+    return ContentService.createTextOutput(JSON.stringify({ ok: true, studentId: targetId, observations: latest })).setMimeType(ContentService.MimeType.JSON);
+  }
   if (action === 'getReports') {
     const sh = getOrCreateSheet_(SHEET_REPORTS, ['提出日時', '個人番号', 'ペア番号', 'データ(JSON)']);
     const rows = sh.getDataRange().getValues().slice(1);
     const reports = rows.map(r => {
       try {
         const data = JSON.parse(r[3] || '{}');
-        return { submittedAt: r[0], studentId: r[1], partnerId: r[2], items: data.items || [], diffCount: (data.items || []).length };
+        return { submittedAt: r[0], studentId: String(r[1]), partnerId: String(r[2]), items: data.items || [], diffCount: (data.items || []).length };
       } catch (err) {
-        return { submittedAt: r[0], studentId: r[1], partnerId: r[2], items: [], diffCount: 0 };
+        return { submittedAt: r[0], studentId: String(r[1]), partnerId: String(r[2]), items: [], diffCount: 0 };
       }
     }).reverse();
     return ContentService.createTextOutput(JSON.stringify({ ok: true, reports })).setMimeType(ContentService.MimeType.JSON);
@@ -496,7 +515,14 @@ function doPost(e) {
   try {
     const payload = JSON.parse((e && e.postData && e.postData.contents) || '{}');
     const action = payload.action || '';
-    if (action === 'submit') {
+    if (action === 'savePairs') {
+      const sh = getOrCreateSheet_(SHEET_PAIRS, ['水生(コツブムシ)番号', '陸生(ダンゴムシ)番号']);
+      sh.clearContents();
+      sh.appendRow(['水生(コツブムシ)番号', '陸生(ダンゴムシ)番号']);
+      (payload.pairs || []).forEach(p => {
+        if (p.aqId && p.teId) sh.appendRow([String(p.aqId).trim(), String(p.teId).trim()]);
+      });
+    } else if (action === 'submit') {
       const sh = getOrCreateSheet_(SHEET_SUBMISSIONS, ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
       sh.appendRow([new Date(), payload.studentId || '', payload.partnerId || '', payload.role || '', JSON.stringify(payload.observations || {})]);
     } else if (action === 'submitReport') {
@@ -532,17 +558,125 @@ function doPost(e) {
     const GAS_URL_STORAGE_KEY = 'isopod_saved_gas_url_v1';
     const APP_SESSION_KEY = 'isopod_app_session_state_v1';
     const TEACHER_SESSION_KEY = 'isopod_teacher_logged_in_v1';
+    const PAIRS_STORAGE_KEY = 'isopod_teacher_pairs_v1';
 
-    function saveAppState() {
+    function loadPairs() {
       try {
-        localStorage.setItem(APP_SESSION_KEY, JSON.stringify({
-          loggedIn: !document.getElementById('app-shell').classList.contains('hidden'),
-          activeStep: [1, 2, 3, 4].find(n => !document.getElementById(`section-step-${n}`).classList.contains('hidden')) || 1,
-          session: appState.session,
-          observations: appState.observations,
-          hypotheses: appState.hypotheses
-        }));
+        const raw = localStorage.getItem(PAIRS_STORAGE_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function savePairsLocal(pairs) {
+      try { localStorage.setItem(PAIRS_STORAGE_KEY, JSON.stringify(pairs)); } catch (e) {}
+    }
+
+    function renderTeacherPairs() {
+      const el = document.getElementById('teacher-pair-list');
+      if (!el) return;
+      const pairs = loadPairs();
+      if (!pairs.length) {
+        el.innerHTML = `<div class="px-4 py-3 text-center text-slate-400 text-[11px]">まだペアが登録されていません。上の入力欄から追加してください。</div>`;
+        return;
+      }
+      el.innerHTML = pairs.map((p, idx) => `
+        <div class="px-4 py-2 flex items-center justify-between hover:bg-slate-50">
+          <div class="flex items-center gap-2 font-bold">
+            <span class="px-2 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200">水：${p.aqId}</span>
+            <span class="text-slate-400">⇄</span>
+            <span class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200">陸：${p.teId}</span>
+          </div>
+          <button type="button" onclick="removeTeacherPair(${idx})" class="px-2.5 py-1 rounded-lg bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-bold hover:bg-rose-100">削除</button>
+        </div>`).join('');
+    }
+
+    async function pushPairsToGas(pairs) {
+      const gasUrl = loadGasUrl();
+      if (!gasUrl) return;
+      try {
+        await fetch(gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'savePairs', pairs })
+        });
       } catch (e) {}
+    }
+
+    async function syncPairsFromGas() {
+      const gasUrl = loadGasUrl();
+      if (!gasUrl) return showToast('先にGAS URLを保存してください', 'error');
+      try {
+        const res = await fetch(`${gasUrl}?action=getPairs`);
+        const json = await res.json();
+        if (json && json.ok && Array.isArray(json.pairs)) {
+          savePairsLocal(json.pairs);
+          renderTeacherPairs();
+          showToast(`GASから${json.pairs.length}組のペアを取得しました`, 'success');
+          return;
+        }
+      } catch (e) {}
+      showToast('GASからペア設定を取得できませんでした', 'error');
+    }
+
+    async function addTeacherPair() {
+      const aqId = (document.getElementById('pair-aq-input').value || '').trim();
+      const teId = (document.getElementById('pair-te-input').value || '').trim();
+      if (!aqId || !teId) return showToast('水生・陸生の両方の個人番号を入力してください', 'error');
+      if (aqId === teId) return showToast('同じ番号同士はペアにできません', 'error');
+      const pairs = loadPairs().filter(p => p.aqId !== aqId && p.teId !== aqId && p.aqId !== teId && p.teId !== teId);
+      pairs.push({ aqId, teId });
+      savePairsLocal(pairs);
+      document.getElementById('pair-aq-input').value = '';
+      document.getElementById('pair-te-input').value = '';
+      renderTeacherPairs();
+      await pushPairsToGas(pairs);
+      showToast(`ペア（水:${aqId} ⇄ 陸:${teId}）を登録しました`, 'success');
+    }
+
+    async function removeTeacherPair(idx) {
+      const pairs = loadPairs();
+      pairs.splice(idx, 1);
+      savePairsLocal(pairs);
+      renderTeacherPairs();
+      await pushPairsToGas(pairs);
+      showToast('ペア設定を削除しました', 'info');
+    }
+
+    async function fetchPartnerObservations() {
+      const partnerId = appState.session.partnerId;
+      const partnerRole = appState.session.role === 'aquatic' ? 'terrestrial' : 'aquatic';
+      const gasUrl = loadGasUrl();
+      if (!gasUrl || !partnerId || partnerId === 'ペア未設定') return;
+      try {
+        const res = await fetch(`${gasUrl}?action=getPartnerData&studentId=${encodeURIComponent(partnerId)}`);
+        const json = await res.json();
+        if (json && json.ok && json.observations) {
+          appState.observations[partnerRole] = json.observations;
+          saveAppState();
+        }
+      } catch (e) {}
+    }
+
+    async function fetchTeacherReports() {
+      const gasUrl = loadGasUrl();
+      if (gasUrl) {
+        try {
+          const res = await fetch(`${gasUrl}?action=getReports`);
+          const json = await res.json();
+          if (json && json.ok && Array.isArray(json.reports)) {
+            sampleTeacherReports.length = 0;
+            json.reports.forEach(r => sampleTeacherReports.push(r));
+            renderTeacherReports();
+            showToast(`GASから最新の提出レポート（${json.reports.length}件）を取得しました`, 'success');
+            return;
+          }
+        } catch (e) {}
+      }
+      renderTeacherReports();
+      showToast('ローカルのレポート一覧を表示しています', 'info');
     }
 
     function restoreAppState() {
@@ -730,12 +864,12 @@ function doPost(e) {
         if (n === step) {
           s.classList.remove('hidden');
           t.className = `flex-1 py-2 px-3 rounded-xl text-xs font-bold ${cols[n]} text-white text-center`;
-        } else {
-          s.classList.add('hidden');
-          t.className = 'flex-1 py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 text-center';
-        }
-      });
-      if (step === 2) renderCompareBoard();
+      if (step === 2) {
+        renderCompareBoard();
+        fetchPartnerObservations().then(() => {
+          if (!document.getElementById('section-step-2').classList.contains('hidden')) renderCompareBoard();
+        });
+      }
       if (step === 3) renderStep3Board();
       if (step === 4) renderStep4Board();
       saveAppState();
@@ -1362,18 +1496,56 @@ function doPost(e) {
         try { localStorage.setItem(TEACHER_SESSION_KEY, 'true'); } catch (e) {}
         closeTeacherPasswordModal();
         loadGasUrl();
-        renderTeacherReports();
+        renderTeacherPairs();
+        fetchTeacherReports();
         document.getElementById('teacher-modal').classList.remove('hidden');
         document.getElementById('teacher-modal').classList.add('flex');
       } else {
         showToast('パスワードが違います', 'error');
       }
     }
-    function logoutTeacherModal() {
-      try { localStorage.removeItem(TEACHER_SESSION_KEY); } catch (e) {}
-      document.getElementById('teacher-modal').classList.add('hidden');
-      document.getElementById('teacher-modal').classList.remove('flex');
-      showToast('教員用ページからログアウトしました', 'info');
+    async function loginByStudentId() {
+      const id = (document.getElementById('setup-my-id').value || '').trim();
+      if (!id) return showToast('個人番号を入力してください', 'error');
+      if (id.toUpperCase() === 'A' || id.toUpperCase() === 'B') {
+        quickTestLogin(id);
+        return;
+      }
+      // GASが設定されていれば最新のペア設定を取得してから照合
+      const gasUrl = loadGasUrl();
+      let pairs = loadPairs();
+      if (gasUrl) {
+        try {
+          const res = await fetch(`${gasUrl}?action=getPairs`);
+          const json = await res.json();
+          if (json && json.ok && Array.isArray(json.pairs)) {
+            pairs = json.pairs;
+            savePairsLocal(pairs);
+          }
+        } catch (e) {}
+      }
+      const matchAq = pairs.find(p => String(p.aqId) === id);
+      const matchTe = pairs.find(p => String(p.teId) === id);
+      if (matchAq) {
+        appState.session = { studentId: id, partnerId: String(matchAq.teId), role: 'aquatic' };
+        enterApp(1);
+        saveAppState();
+        fetchPartnerObservations();
+        showToast(`水生（コツブムシ）担当としてログイン（ペア：${matchAq.teId}）`, 'success');
+        return;
+      }
+      if (matchTe) {
+        appState.session = { studentId: id, partnerId: String(matchTe.aqId), role: 'terrestrial' };
+        enterApp(1);
+        saveAppState();
+        fetchPartnerObservations();
+        showToast(`陸生（オカダンゴムシ）担当としてログイン（ペア：${matchTe.aqId}）`, 'success');
+        return;
+      }
+      appState.session = { studentId: id, partnerId: 'ペア未設定', role: 'aquatic' };
+      enterApp(1);
+      saveAppState();
+      showToast(`個人番号 ${id} でログインしました（ペア未登録）`, 'info');
     }
     function closeTeacherModal() {
       document.getElementById('teacher-modal').classList.add('hidden');
