@@ -356,6 +356,71 @@
     </div>
   </div>
 
+  <!-- 教員用パスワード入力モーダル -->
+  <div id="teacher-pw-modal" class="fixed inset-0 z-[65] hidden items-center justify-center bg-slate-900/60 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
+      <div class="bg-slate-900 px-5 py-3.5 text-white flex items-center justify-between">
+        <h3 class="text-sm font-bold">🔒 教員用ページ ログイン</h3>
+        <button type="button" onclick="closeTeacherPasswordModal()" class="px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs">閉じる</button>
+      </div>
+      <div class="p-5 space-y-3 text-xs">
+        <label for="teacher-pw-input" class="block font-bold text-slate-700">パスワードを入力してください</label>
+        <input type="password" id="teacher-pw-input" placeholder="パスワード"
+          onkeydown="if(event.key==='Enter') verifyTeacherPassword()"
+          class="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-200">
+        <div class="flex justify-end gap-2 pt-1">
+          <button type="button" onclick="closeTeacherPasswordModal()" class="px-4 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold">キャンセル</button>
+          <button type="button" onclick="verifyTeacherPassword()" class="px-5 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-bold">ログイン</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 部位観察記録モーダル -->
+  <div id="part-modal" class="fixed inset-0 z-40 hidden items-center justify-center bg-slate-900/50 backdrop-blur-xs p-4">
+    <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+      <div id="modal-header-bg" class="px-5 py-3.5 border-b border-sky-200 flex items-center justify-between bg-sky-50">
+        <div>
+          <span id="modal-role-badge" class="inline-block px-2 py-0.5 rounded text-[11px] font-bold bg-sky-600 text-white mb-0.5">コツブムシ（水生）</span>
+          <h3 id="modal-part-title" class="text-base font-bold text-slate-900">第1触角</h3>
+        </div>
+        <button type="button" onclick="closePartModal()" class="p-1.5 rounded-lg text-slate-500 hover:bg-white/60">✕</button>
+      </div>
+      <div class="p-5 overflow-y-auto space-y-4 text-xs">
+        <p id="modal-part-guide" class="bg-slate-50 border border-slate-200 rounded-xl p-3 text-slate-700 leading-relaxed"></p>
+        <div class="space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-slate-800">顕微鏡写真・スケッチ画像</span>
+            <div class="flex gap-1">
+              <button type="button" onclick="transformModalImage('rotL')" class="px-2 py-1 rounded bg-slate-100 border border-slate-200 hover:bg-slate-200">↺ 左90°</button>
+              <button type="button" onclick="transformModalImage('rotR')" class="px-2 py-1 rounded bg-slate-100 border border-slate-200 hover:bg-slate-200">↻ 右90°</button>
+              <button type="button" onclick="transformModalImage('flip')" class="px-2 py-1 rounded bg-slate-100 border border-slate-200 hover:bg-slate-200">⇄ 反転</button>
+              <button type="button" onclick="clearModalImage()" class="px-2 py-1 rounded bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100">消去</button>
+            </div>
+          </div>
+          <div id="modal-preview-wrapper" class="h-44 rounded-xl border-2 border-dashed border-slate-300 bg-slate-50 flex items-center justify-center overflow-hidden"></div>
+          <label for="modal-file-input" class="block cursor-pointer py-2.5 px-3 rounded-xl bg-slate-900 text-white font-bold text-center hover:bg-slate-800">
+            📁 画像ファイルを選択してアップロード
+          </label>
+          <input type="file" id="modal-file-input" accept="image/*" onchange="handleImageUpload(event)" class="hidden">
+        </div>
+        <div class="space-y-1.5">
+          <span class="block font-bold text-slate-800">特徴タグ（観察の観点）</span>
+          <div id="modal-quick-tags" class="flex flex-wrap gap-1.5"></div>
+        </div>
+        <div class="space-y-1">
+          <label for="modal-note-input" class="block font-bold text-slate-800">観察メモ</label>
+          <textarea id="modal-note-input" rows="3" placeholder="気づいた形や毛の様子を記入..."
+            class="w-full rounded-xl border border-slate-300 px-3 py-2 text-xs outline-none focus:border-sky-500"></textarea>
+        </div>
+      </div>
+      <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+        <button type="button" onclick="closePartModal()" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-200">キャンセル</button>
+        <button type="button" onclick="savePartData()" class="px-5 py-2 rounded-xl text-xs font-bold bg-slate-900 text-white hover:bg-slate-800">保存する</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const PARTS_META = {
       star1: { name: '第1触角', guide: '頭部前方にある内側の触角です。まずは実物をよく観察・撮影し、長さや節数、生えている毛の様子を記録しましょう。', tags: ['嗅覚に関する', '化学物質を感じとる', '長さ・節数を観察'] },
@@ -583,29 +648,6 @@ function doPost(e) {
       document.getElementById('app-shell').classList.add('hidden');
       document.getElementById('login-screen').classList.remove('hidden');
       showToast('ログアウトしました', 'info');
-    }
-
-    function enterApp() {
-      document.getElementById('login-screen').classList.add('hidden');
-      document.getElementById('app-shell').classList.remove('hidden');
-      const isAq = appState.session.role === 'aquatic';
-      document.getElementById('header-role-icon').textContent = isAq ? '水' : '陸';
-      document.getElementById('header-role-icon').className = `w-9 h-9 rounded-xl ${isAq ? 'bg-sky-600' : 'bg-amber-600'} text-white flex items-center justify-center shrink-0 font-bold text-sm`;
-      document.getElementById('header-session-info').textContent = `あなた：${appState.session.studentId}（${isAq ? 'コツブムシ' : 'ダンゴムシ'}担当） ⇄ ペア：${appState.session.partnerId}`;
-      document.getElementById('svg-aquatic').classList.toggle('hidden', !isAq);
-      document.getElementById('svg-terrestrial').classList.toggle('hidden', isAq);
-      document.getElementById('step1-card').className = `bg-white rounded-2xl border-2 ${isAq ? 'border-sky-200' : 'border-amber-200'} shadow-sm overflow-hidden`;
-      document.getElementById('step1-card-header').className = `px-5 py-3.5 ${isAq ? 'bg-sky-50 border-sky-200' : 'bg-amber-50 border-amber-200'} border-b flex items-center justify-between gap-2`;
-      document.getElementById('step1-role-label').textContent = isAq ? '水生（海産・汽水）' : '陸生';
-      document.getElementById('step1-role-label').className = `text-[11px] font-bold ${isAq ? 'text-sky-700' : 'text-amber-700'}`;
-      document.getElementById('step1-title').textContent = isAq ? 'コツブムシ 腹面基本体制図' : 'オカダンゴムシ 腹面基本体制図';
-      updateProgressUI();
-      setActiveStep(1);
-    }
-
-    function logoutToLogin() {
-      document.getElementById('app-shell').classList.add('hidden');
-      document.getElementById('login-screen').classList.remove('hidden');
     }
 
     function updateProgressUI() {
@@ -956,23 +998,6 @@ function doPost(e) {
       if (!items.length) { el.innerHTML = `<div class="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-slate-500">まだ比較レポートの内容がありません。</div>`; return; }
       el.innerHTML = buildCalloutReportHTML('step4', items, false);
       requestAnimationFrame(() => drawCalloutLines('step4', items.map(it => it.partKey)));
-    }
-
-    function submitFinalReport() {
-      const items = getDiffItems();
-      const now = new Date();
-      sampleTeacherReports.unshift({
-        studentId: appState.session.studentId,
-        partnerId: appState.session.partnerId,
-        submittedAt: now.toISOString(),
-        diffCount: items.length,
-        items
-      });
-      renderTeacherReports();
-
-      // 教員へ提出と同時に、生徒のPCへレポートをPNG画像として自動保存
-      downloadReportAsPng(items, now);
-      showToast('レポートを提出し、PCにPNG画像を自動保存しました！', 'success');
     }
 
     /**
