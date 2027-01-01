@@ -154,6 +154,12 @@
           <button type="button" onclick="setActiveStep(1)" class="text-xs text-slate-600 hover:text-slate-900 underline">← STEP 1に戻る</button>
         </div>
 
+        <!-- ペア待機ステータスバナー -->
+        <div id="partner-waiting-banner" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-amber-900">
+          <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
+          <span>まだペアが終わってないよ（3秒ごとに自動でGASへ確認中...）</span>
+        </div>
+
         <div id="compare-side-view" class="relative grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
           <svg id="compare-connector-svg" class="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-30 overflow-visible" aria-hidden="true">
             <path id="connector-line-aquatic" fill="none" stroke="#0284C7" stroke-width="2.2" stroke-linecap="round" />
@@ -557,11 +563,211 @@ function doPost(e) {
 
     let currentComparePart = 'star1';
     let isDiffEditingLocked = false;
+    let partnerPollTimer = null;
     let modalContext = { part: 'star1', tempImage: null, tempTags: [], tempTransform: { rotate: 0, flipX: false } };
     const GAS_URL_STORAGE_KEY = 'isopod_saved_gas_url_v1';
     const APP_SESSION_KEY = 'isopod_app_session_state_v1';
     const TEACHER_SESSION_KEY = 'isopod_teacher_logged_in_v1';
     const PAIRS_STORAGE_KEY = 'isopod_teacher_pairs_v1';
+
+    function applyGasUrlFromQuery() {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const gas = (params.get('gas') || '').trim();
+        if (gas) {
+          localStorage.setItem(GAS_URL_STORAGE_KEY, gas);
+          const input = document.getElementById('teacher-gas-url');
+          if (input) input.value = gas;
+          updateStudentShareUrl(gas);
+        }
+      } catch (e) {}
+    }
+
+    function loadGasUrl() {
+      let url = '';
+      try { url = (localStorage.getItem(GAS_URL_STORAGE_KEY) || '').trim(); } catch (e) {}
+      const input = document.getElementById('teacher-gas-url');
+      if (input && url && !input.value) input.value = url;
+      updateStudentShareUrl(url);
+      return url;
+    }
+
+    function saveGasUrl() {
+      const input = document.getElementById('teacher-gas-url');
+      const status = document.getElementById('teacher-gas-status');
+      const url = ((input && input.value) || '').trim();
+      try {
+        if (url) localStorage.setItem(GAS_URL_STORAGE_KEY, url);
+        else localStorage.removeItem(GAS_URL_STORAGE_KEY);
+      } catch (e) {}
+      updateStudentShareUrl(url);
+      if (status) {
+        status.textContent = url ? '✅ GASのURLを保存しました。ログアウトしても維持されます。' : 'GASのURLをクリアしました。';
+        status.className = `text-[11px] ${url ? 'text-emerald-700 font-bold' : 'text-slate-500'}`;
+      }
+      showToast(url ? 'GASのURLを保存しました' : 'GASのURLをクリアしました', url ? 'success' : 'info');
+    }
+
+    function updateStudentShareUrl(gasUrl) {
+      const box = document.getElementById('student-share-url-box');
+      const input = document.getElementById('student-share-url-input');
+      if (!box || !input) return;
+      if (!gasUrl) {
+        box.classList.add('hidden');
+        input.value = '';
+        return;
+      }
+      const base = window.location.href.split('?')[0].split('#')[0];
+      input.value = `${base}?gas=${encodeURIComponent(gasUrl)}`;
+      box.classList.remove('hidden');
+    }
+
+    function copyStudentShareUrl() {
+      const input = document.getElementById('student-share-url-input');
+      if (!input || !input.value) return;
+      const ta = document.createElement('textarea');
+      ta.value = input.value;
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        showToast('生徒配布用URLをコピーしました！', 'success');
+      } catch (e) {
+        showToast('コピーに失敗しました', 'error');
+      }
+      ta.remove();
+    }
+
+    async function testGasConnection() {
+      const gasUrl = loadGasUrl() || ((document.getElementById('teacher-gas-url') || {}).value || '').trim();
+      const status = document.getElementById('teacher-gas-status');
+      if (!gasUrl) return showToast('先にGASのURLを入力して保存してください', 'error');
+      if (status) {
+        status.textContent = '🔄 接続テスト中...';
+        status.className = 'text-[11px] text-indigo-700 font-bold';
+      }
+      try {
+        const res = await fetch(`${gasUrl}?action=ping`);
+        const json = await res.json();
+        if (json && json.ok) {
+          saveGasUrl();
+          if (status) {
+            status.textContent = '✅ 接続テスト成功！下の「生徒配布用URL」を生徒に配れます。';
+            status.className = 'text-[11px] text-emerald-700 font-bold';
+          }
+          showToast('GAS接続テストに成功しました！', 'success');
+          return;
+        }
+      } catch (e) {}
+      if (status) {
+        status.textContent = '⚠️ 接続できませんでした。URLとデプロイ設定（全員アクセス可）を確認してください。';
+        status.className = 'text-[11px] text-rose-600 font-bold';
+      }
+      showToast('GASへの接続に失敗しました', 'error');
+    }
+
+    async function fetchTeacherReports() {
+      const gasUrl = loadGasUrl();
+      if (!gasUrl) {
+        renderTeacherReports();
+        return;
+      }
+      try {
+        const res = await fetch(`${gasUrl}?action=getReports`);
+        const json = await res.json();
+        if (json && json.ok && Array.isArray(json.reports)) {
+          sampleTeacherReports.length = 0;
+          json.reports.forEach(r => sampleTeacherReports.push(r));
+          renderTeacherReports();
+          showToast(`GASから${json.reports.length}件の提出レポートを取得しました`, 'success');
+          return;
+        }
+      } catch (e) {}
+      renderTeacherReports();
+    }
+
+    function updateProgressUI() {
+      const role = appState.session.role || 'aquatic';
+      const obs = appState.observations[role] || {};
+      const count = Object.keys(obs).length;
+      const badge = document.getElementById('role-progress-badge');
+      if (badge) badge.textContent = `${count} / 15 部位`;
+
+      const prefix = role === 'aquatic' ? 'aq' : 'te';
+      const activeColor = role === 'aquatic' ? '#0EA5E9' : '#D97706';
+      Object.keys(PARTS_META).forEach(k => {
+        const dot = document.getElementById(`status-${prefix}-${k}`);
+        if (dot) dot.setAttribute('fill', obs[k] ? activeColor : '#CBD5E1');
+      });
+    }
+
+    function quickTestLogin(id) {
+      const upper = String(id || '').toUpperCase();
+      if (upper === 'A') {
+        appState.session = { studentId: 'A', partnerId: 'B', role: 'aquatic' };
+      } else {
+        appState.session = { studentId: 'B', partnerId: 'A', role: 'terrestrial' };
+      }
+      appState.hypotheses = {};
+      enterApp(1);
+      saveAppState();
+      showToast(`テストログイン：${appState.session.studentId}（${appState.session.role === 'aquatic' ? 'コツブムシ' : 'オカダンゴムシ'}担当）`, 'success');
+    }
+
+    function enterApp(step = 1) {
+      const isAq = appState.session.role === 'aquatic';
+      document.getElementById('login-screen').classList.add('hidden');
+      document.getElementById('app-shell').classList.remove('hidden');
+
+      const icon = document.getElementById('header-role-icon');
+      if (icon) {
+        icon.textContent = isAq ? '水' : '陸';
+        icon.className = `w-9 h-9 rounded-xl ${isAq ? 'bg-sky-600' : 'bg-amber-600'} text-white flex items-center justify-center shrink-0 font-bold text-sm`;
+      }
+      const info = document.getElementById('header-session-info');
+      if (info) {
+        info.textContent = `ログイン中：${appState.session.studentId}（${isAq ? 'コツブムシ' : 'オカダンゴムシ'}） ⇄ ペア：${appState.session.partnerId}`;
+      }
+
+      const card = document.getElementById('step1-card');
+      const header = document.getElementById('step1-card-header');
+      const label = document.getElementById('step1-role-label');
+      const title = document.getElementById('step1-title');
+      if (card) card.className = `bg-white rounded-2xl border-2 ${isAq ? 'border-sky-200' : 'border-amber-200'} shadow-sm overflow-hidden`;
+      if (header) header.className = `px-5 py-3.5 ${isAq ? 'bg-sky-50 border-sky-200' : 'bg-amber-50 border-amber-200'} border-b flex items-center justify-between gap-2`;
+      if (label) {
+        label.textContent = isAq ? '水生（海産・汽水）' : '陸生';
+        label.className = `text-[11px] font-bold ${isAq ? 'text-sky-700' : 'text-amber-700'}`;
+      }
+      if (title) title.textContent = isAq ? 'コツブムシ 腹面基本体制図' : 'オカダンゴムシ 腹面基本体制図';
+
+      document.getElementById('svg-aquatic').classList.toggle('hidden', !isAq);
+      document.getElementById('svg-terrestrial').classList.toggle('hidden', isAq);
+      updateProgressUI();
+      setActiveStep(step);
+    }
+
+    function logoutToLogin() {
+      stopPartnerPolling();
+      try { localStorage.removeItem(APP_SESSION_KEY); } catch (e) {}
+      document.getElementById('app-shell').classList.add('hidden');
+      document.getElementById('login-screen').classList.remove('hidden');
+      showToast('ログアウトしました（GASのURLは維持されています）', 'info');
+    }
+
+    function restoreAppState() {
+      try {
+        const raw = localStorage.getItem(APP_SESSION_KEY);
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        if (saved && saved.loggedIn && saved.session) {
+          appState.session = saved.session;
+          appState.observations = saved.observations || { aquatic: {}, terrestrial: {} };
+          appState.hypotheses = saved.hypotheses || {};
+          enterApp(saved.activeStep || 1);
+        }
+      } catch (e) {}
+    }
 
     function loadPairs() {
       try {
@@ -652,210 +858,74 @@ function doPost(e) {
       const partnerId = appState.session.partnerId;
       const partnerRole = appState.session.role === 'aquatic' ? 'terrestrial' : 'aquatic';
       const gasUrl = loadGasUrl();
-      if (!gasUrl || !partnerId || partnerId === 'ペア未設定') return;
-      try {
-        const res = await fetch(`${gasUrl}?action=getPartnerData&studentId=${encodeURIComponent(partnerId)}`);
-        const json = await res.json();
-        if (json && json.ok && json.observations) {
-          appState.observations[partnerRole] = json.observations;
-          saveAppState();
-        }
-      } catch (e) {}
-    }
 
-    async function fetchTeacherReports() {
-      const gasUrl = loadGasUrl();
-      if (gasUrl) {
-        try {
-          const res = await fetch(`${gasUrl}?action=getReports`);
-          const json = await res.json();
-          if (json && json.ok && Array.isArray(json.reports)) {
-            sampleTeacherReports.length = 0;
-            json.reports.forEach(r => sampleTeacherReports.push(r));
-            renderTeacherReports();
-            showToast(`GASから最新の提出レポート（${json.reports.length}件）を取得しました`, 'success');
-            return;
-          }
-        } catch (e) {}
+      // GAS未接続時・ペア未設定時はローカルの相手データ有無のみで判定
+      if (!gasUrl || !partnerId || partnerId === 'ペア未設定') {
+        const localHasData = Object.keys(appState.observations[partnerRole] || {}).length > 0;
+        updatePartnerWaitingUI(!localHasData && partnerId !== 'ペア未設定');
+        return localHasData;
       }
-      renderTeacherReports();
-      showToast('ローカルのレポート一覧を表示しています', 'info');
-    }
 
-    function restoreAppState() {
       try {
-        const teacherLoggedIn = localStorage.getItem(TEACHER_SESSION_KEY) === 'true';
-        if (teacherLoggedIn) {
-          loadGasUrl();
-          renderTeacherReports();
-          document.getElementById('teacher-modal').classList.remove('hidden');
-          document.getElementById('teacher-modal').classList.add('flex');
-        }
-        const raw = localStorage.getItem(APP_SESSION_KEY);
-        if (!raw) return false;
-        const saved = JSON.parse(raw);
-        if (saved && saved.loggedIn && saved.session) {
-          appState.session = saved.session;
-          appState.observations = saved.observations || { aquatic: {}, terrestrial: {} };
-          appState.hypotheses = saved.hypotheses || {};
-          enterApp(saved.activeStep || 1);
+        const res = await fetch(`${gasUrl}?action=getPartnerData&studentId=${encodeURIComponent(partnerId)}&_t=${Date.now()}`);
+        const json = await res.json();
+        const obs = json && json.ok && json.observations ? json.observations : null;
+        if (obs && Object.keys(obs).length > 0) {
+          appState.observations[partnerRole] = obs;
+          saveAppState();
+          updatePartnerWaitingUI(false);
           return true;
         }
       } catch (e) {}
+
+      // 相手のデータがまだ届いていない場合は待機バナーを表示
+      updatePartnerWaitingUI(true);
       return false;
     }
 
-    function loadGasUrl() {
-      try {
-        const saved = localStorage.getItem(GAS_URL_STORAGE_KEY) || '';
-        const input = document.getElementById('teacher-gas-url');
-        const status = document.getElementById('teacher-gas-status');
-        if (input) input.value = saved;
-        if (status) {
-          status.textContent = saved
-            ? '✅ 保存済みのGAS URLが読み込まれています'
-            : '※ 未設定（ローカルのプレビュー・サンプルデータで動作します）';
-        }
-        updateStudentShareUrlUI(saved);
-        return saved;
-      } catch (e) {
-        return '';
+    function updatePartnerWaitingUI(isWaiting) {
+      const banner = document.getElementById('partner-waiting-banner');
+      if (!banner) return;
+      banner.classList.toggle('hidden', !isWaiting);
+    }
+
+    function stopPartnerPolling() {
+      if (partnerPollTimer) {
+        clearInterval(partnerPollTimer);
+        partnerPollTimer = null;
       }
     }
 
-    function updateStudentShareUrlUI(gasUrl) {
-      const box = document.getElementById('student-share-url-box');
-      const shareInput = document.getElementById('student-share-url-input');
-      if (!box || !shareInput) return;
-      const trimmed = (gasUrl || '').trim();
-      if (!trimmed) {
-        box.classList.add('hidden');
-        shareInput.value = '';
-        return;
+    function startPartnerPolling() {
+      stopPartnerPolling();
+      const partnerRole = appState.session.role === 'aquatic' ? 'terrestrial' : 'aquatic';
+      const alreadyHasPartner = Object.keys(appState.observations[partnerRole] || {}).length > 0;
+
+      // まだ相手データがない場合は即座にバナーを表示して待機状態にする
+      if (!alreadyHasPartner && appState.session.partnerId !== 'ペア未設定') {
+        updatePartnerWaitingUI(true);
       }
-      const baseUrl = window.location.origin + window.location.pathname;
-      shareInput.value = `${baseUrl}?gas=${encodeURIComponent(trimmed)}`;
-      box.classList.remove('hidden');
-    }
 
-    function copyStudentShareUrl() {
-      const shareInput = document.getElementById('student-share-url-input');
-      if (!shareInput || !shareInput.value) return;
-      const ta = document.createElement('textarea');
-      ta.value = shareInput.value;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-      showToast('生徒配布用URLをコピーしました！', 'success');
-    }
-
-    function applyGasUrlFromQuery() {
-      try {
-        const params = new URLSearchParams(window.location.search);
-        const gasFromUrl = (params.get('gas') || '').trim();
-        if (gasFromUrl && /^https:\/\/script\.google\.com\//.test(gasFromUrl)) {
-          localStorage.setItem(GAS_URL_STORAGE_KEY, gasFromUrl);
+      // 初回問い合わせを実行
+      fetchPartnerObservations().then((ready) => {
+        if (!document.getElementById('section-step-2').classList.contains('hidden')) {
+          renderCompareBoard();
         }
-      } catch (e) {}
-    }
-
-    function saveGasUrl() {
-      const url = (document.getElementById('teacher-gas-url').value || '').trim();
-      try {
-        if (url) {
-          localStorage.setItem(GAS_URL_STORAGE_KEY, url);
-          showToast('GAS URLを保存しました（貼り直すまで維持されます）', 'success');
-        } else {
-          localStorage.removeItem(GAS_URL_STORAGE_KEY);
-          showToast('保存済みのGAS URLをクリアしました', 'info');
+        // まだ届いていない場合は、3秒ごとに必ず再問い合わせ
+        if (!ready) {
+          partnerPollTimer = setInterval(async () => {
+            if (document.getElementById('section-step-2').classList.contains('hidden')) {
+              stopPartnerPolling();
+              return;
+            }
+            const ok = await fetchPartnerObservations();
+            renderCompareBoard();
+            if (ok) {
+              stopPartnerPolling();
+              showToast('ペアの画像・観察記録が届きました！', 'success');
+            }
+          }, 3000);
         }
-        loadGasUrl();
-      } catch (e) {
-        showToast('ブラウザへの保存に失敗しました', 'error');
-      }
-    }
-
-    async function testGasConnection() {
-      const url = (document.getElementById('teacher-gas-url').value || '').trim() || loadGasUrl();
-      if (!url) return showToast('先にGASのURLを入力して保存してください', 'error');
-      const status = document.getElementById('teacher-gas-status');
-      if (status) status.textContent = '⏳ GASへ接続テスト中...';
-      try {
-        const res = await fetch(`${url}?action=ping`);
-        const json = await res.json();
-        if (json && json.ok) {
-          localStorage.setItem(GAS_URL_STORAGE_KEY, url);
-          updateStudentShareUrlUI(url);
-          if (status) status.textContent = `✅ GAS接続OK！（応答時刻：${new Date().toLocaleTimeString('ja-JP')}）生徒配布用URLを発行しました。`;
-          showToast('GASと正常に接続できました！生徒配布用URLをコピーして配布できます', 'success');
-        } else {
-          throw new Error('unexpected response');
-        }
-      } catch (e) {
-        if (status) status.textContent = '⚠️ 接続できませんでした。URLとデプロイ設定（全員アクセス可）を確認してください。';
-        showToast('GAS接続テストに失敗しました', 'error');
-      }
-    }
-
-    function quickTestLogin(preset) {
-      const isA = String(preset).toUpperCase() === 'A';
-      appState.session = {
-        studentId: isA ? 'A' : 'B',
-        partnerId: isA ? 'B' : 'A',
-        role: isA ? 'aquatic' : 'terrestrial'
-      };
-      appState.observations.aquatic = {
-        star1: { image: null, tags: ['嗅覚に関する', '化学物質を感じとる'], note: '【テストA】第2触角の内側に細長い触角を観察。' },
-        star2: { image: null, tags: ['触覚に関する', '周囲を探る'], note: '【テストA】長くしなやかに伸びている。' },
-        pleopod1: { image: null, tags: ['呼吸・水流に関わる', '泳ぐ・水をかく'], note: '【テストA】縁に細かい毛が並んでいる。' },
-        tri1: { image: null, tags: ['遊泳・舵に関わる'], note: '【テストA】腹尾節の脇から外側に広がっている。' }
-      };
-      appState.observations.terrestrial = {
-        star1: { image: null, tags: ['嗅覚に関する', '長さ・節数を観察'], note: '【テストB】非常に短く目立ちにくい。' },
-        star2: { image: null, tags: ['触覚に関する', '太さ・長さを観察'], note: '【テストB】太くしっかりした節になっている。' },
-        pleopod1: { image: null, tags: ['呼吸・水流に関わる', '毛の有無を観察'], note: '【テストB】表面がなめらかで白い部分が見える。' },
-        tri1: { image: null, tags: ['体の後端を守る'], note: '【テストB】腹尾節の脇にぴったり収まっている。' }
-      };
-      enterApp(1);
-      saveAppState();
-      showToast(`テストログイン：あなた ${appState.session.studentId} ⇄ ペア ${appState.session.partnerId}`, 'success');
-    }
-
-    function enterApp(startStep = 1) {
-      document.getElementById('login-screen').classList.add('hidden');
-      document.getElementById('app-shell').classList.remove('hidden');
-      const isAq = appState.session.role === 'aquatic';
-      document.getElementById('header-role-icon').textContent = isAq ? '水' : '陸';
-      document.getElementById('header-role-icon').className = `w-9 h-9 rounded-xl ${isAq ? 'bg-sky-600' : 'bg-amber-600'} text-white flex items-center justify-center shrink-0 font-bold text-sm`;
-      document.getElementById('header-session-info').textContent = `個人番号：${appState.session.studentId}（${isAq ? 'コツブムシ' : 'ダンゴムシ'}担当） ⇄ ペア：${appState.session.partnerId}`;
-      document.getElementById('svg-aquatic').classList.toggle('hidden', !isAq);
-      document.getElementById('svg-terrestrial').classList.toggle('hidden', isAq);
-      document.getElementById('step1-card').className = `bg-white rounded-2xl border-2 ${isAq ? 'border-sky-200' : 'border-amber-200'} shadow-sm overflow-hidden`;
-      document.getElementById('step1-card-header').className = `px-5 py-3.5 ${isAq ? 'bg-sky-50 border-sky-200' : 'bg-amber-50 border-amber-200'} border-b flex items-center justify-between gap-2`;
-      document.getElementById('step1-role-label').textContent = isAq ? '水生（海産・汽水）' : '陸生';
-      document.getElementById('step1-role-label').className = `text-[11px] font-bold ${isAq ? 'text-sky-700' : 'text-amber-700'}`;
-      document.getElementById('step1-title').textContent = isAq ? 'コツブムシ 腹面基本体制図' : 'オカダンゴムシ 腹面基本体制図';
-      updateProgressUI();
-      setActiveStep(startStep);
-    }
-
-    function logoutToLogin() {
-      try { localStorage.removeItem(APP_SESSION_KEY); } catch (e) {}
-      document.getElementById('app-shell').classList.add('hidden');
-      document.getElementById('login-screen').classList.remove('hidden');
-      showToast('ログアウトしました', 'info');
-    }
-
-    function updateProgressUI() {
-      const role = appState.session.role;
-      const prefix = role === 'aquatic' ? 'aq' : 'te';
-      const obs = appState.observations[role] || {};
-      const count = Object.keys(obs).length;
-      document.getElementById('role-progress-badge').textContent = `${count} / 15 部位`;
-      Object.keys(PARTS_META).forEach(k => {
-        const dot = document.getElementById(`status-${prefix}-${k}`);
-        if (dot) dot.setAttribute('fill', obs[k] ? (role === 'aquatic' ? '#0EA5E9' : '#D97706') : '#CBD5E1');
       });
     }
 
@@ -877,6 +947,7 @@ function doPost(e) {
     }
 
     function setActiveStep(step) {
+      if (step !== 2) stopPartnerPolling();
       [1, 2, 3, 4].forEach(n => {
         const s = document.getElementById(`section-step-${n}`);
         const t = document.getElementById(`tab-step-${n}`);
@@ -891,9 +962,7 @@ function doPost(e) {
       });
       if (step === 2) {
         renderCompareBoard();
-        fetchPartnerObservations().then(() => {
-          if (!document.getElementById('section-step-2').classList.contains('hidden')) renderCompareBoard();
-        });
+        startPartnerPolling();
       }
       if (step === 3) renderStep3Board();
       if (step === 4) renderStep4Board();
@@ -908,23 +977,19 @@ function doPost(e) {
       const gasUrl = loadGasUrl();
 
       if (gasUrl) {
-        try {
-          await fetch(gasUrl, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'submit',
-              studentId: appState.session.studentId,
-              partnerId: appState.session.partnerId,
-              role,
-              observations: obs
-            })
-          });
-          showToast(`観察記録（${count}部位）を提出しました！STEP 2へ進みます`, 'success');
-        } catch (e) {
-          showToast('GASへの送信に失敗しましたが、STEP 2へ進みます', 'error');
-        }
+        fetch(gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            action: 'submit',
+            studentId: appState.session.studentId,
+            partnerId: appState.session.partnerId,
+            role,
+            observations: obs
+          })
+        }).catch(() => {});
+        showToast(`観察記録（${count}部位）を送信しました！STEP 2へ進みます`, 'success');
       } else {
         showToast(`観察記録（${count}部位）を共有しました！STEP 2へ進みます`, 'success');
       }
@@ -1208,6 +1273,7 @@ function doPost(e) {
       const el = document.getElementById('step3-diff-list');
       if (!items.length) { el.innerHTML = `<div class="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-xs text-slate-500">STEP 2で「違いがある」と登録した付属肢がここに表示されます。</div>`; return; }
       el.innerHTML = buildCalloutReportHTML('step3', items, true);
+      applyDiffHighlightToMergedSvg('step3-merged-svg', items.map(it => it.partKey));
       requestAnimationFrame(() => drawCalloutLines('step3', items.map(it => it.partKey)));
     }
 
@@ -1216,382 +1282,17 @@ function doPost(e) {
       const el = document.getElementById('step4-report-list');
       if (!items.length) { el.innerHTML = `<div class="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-slate-500">まだ比較レポートの内容がありません。</div>`; return; }
       el.innerHTML = buildCalloutReportHTML('step4', items, false);
+      applyDiffHighlightToMergedSvg('step4-merged-svg', items.map(it => it.partKey));
       requestAnimationFrame(() => drawCalloutLines('step4', items.map(it => it.partKey)));
     }
 
-    /**
-     * 共有レポートと同じ「中央に合体比較モデル＋左右に引き出し線＋各部位の画像・考察カード」を
-     * 1枚のPNG画像に描画して生徒のPCへ自動ダウンロードする
-     */
-    async function downloadReportAsPng(items, submittedDate = new Date()) {
-      const canvas = document.createElement('canvas');
-      const W = 1600;
-      const headerH = 110;
-      const pad = 32;
-      const colW = 470;          // 左右カード列の幅
-      const centerW = 540;       // 中央モデル列の幅
-      const leftX = pad;
-      const centerX = pad + colW + 30;
-      const rightX = centerX + centerW + 30;
-      const gapY = 20;
-      const lineH = 21;
-      const ctx = canvas.getContext('2d');
-
-      const loadImage = (src) => new Promise((resolve) => {
-        if (!src) return resolve(null);
-        const img = new Image();
-        img.onload = () => resolve(img);
-        img.onerror = () => resolve(null);
-        img.src = src;
+    function applyDiffHighlightToMergedSvg(svgId, partKeys) {
+      const svg = document.getElementById(svgId);
+      if (!svg) return;
+      const keySet = new Set(partKeys || []);
+      svg.querySelectorAll('.hotspot-group[data-part]').forEach(g => {
+        g.classList.toggle('has-diff', keySet.has(g.getAttribute('data-part')));
       });
-
-      const wrapText = (text, maxWidth) => {
-        const result = [];
-        String(text || '未入力').split('\n').forEach(paragraph => {
-          let line = '';
-          for (const ch of paragraph) {
-            const test = line + ch;
-            if (ctx.measureText(test).width > maxWidth && line.length > 0) {
-              result.push(line);
-              line = ch;
-            } else {
-              line = test;
-            }
-          }
-          result.push(line);
-        });
-        return result;
-      };
-
-      // SVG（中央の合体比較モデル）を画像として読み込み
-      const svgEl = document.getElementById('step4-merged-svg');
-      const diffKeys = new Set((items || []).map(it => it.partKey));
-      let modelImg = null;
-      if (svgEl) {
-        const clone = svgEl.cloneNode(true);
-        clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
-        clone.setAttribute('width', '460');
-        clone.setAttribute('height', '510');
-        clone.querySelectorAll('.hotspot-group[data-part]').forEach(g => {
-          const isDiff = diffKeys.has(g.getAttribute('data-part'));
-          if (isDiff) {
-            g.querySelectorAll('.hotspot-outline').forEach(el => {
-              el.setAttribute('fill', '#FCA5A5');
-              el.setAttribute('stroke', '#DC2626');
-              el.setAttribute('stroke-width', '2.6');
-            });
-            g.querySelectorAll('.hotspot-label').forEach(el => {
-              el.setAttribute('fill', '#DC2626');
-            });
-          }
-        });
-        const svgStr = new XMLSerializer().serializeToString(clone);
-        const svgBlob = new Blob([svgStr], { type: 'image/svg+xml;charset=utf-8' });
-        const svgUrl = URL.createObjectURL(svgBlob);
-        modelImg = await loadImage(svgUrl);
-        URL.revokeObjectURL(svgUrl);
-      }
-
-      // 各部位の画像を事前に読み込み
-      const loadedItems = await Promise.all((items || []).map(async (it) => ({
-        ...it,
-        aqImgEl: it.aqObs && it.aqObs.image ? await loadImage(it.aqObs.image) : null,
-        teImgEl: it.teObs && it.teObs.image ? await loadImage(it.teObs.image) : null
-      })));
-
-      const leftItems = loadedItems.filter((_, i) => i % 2 === 0);
-      const rightItems = loadedItems.filter((_, i) => i % 2 === 1);
-
-      // 各カードの高さを事前計算
-      ctx.font = '14px "Noto Sans JP", "Inter", sans-serif';
-      const prepareCard = (it) => {
-        const innerW = colW - 28;
-        const factLines = wrapText(`違い：${it.fact || '未入力'}`, innerW - 14);
-        const r1Lines = wrapText(`① 最初の考察：${it.reason || '未入力'}`, innerW - 14);
-        const r2Lines = wrapText(`② 協議後の考察：${it.reasonAfter || '未入力'}`, innerW - 14);
-        const imgBoxH = 112;
-        const h = 44 + 18 + imgBoxH + 10
-          + (factLines.length * lineH + 12) + 8
-          + (r1Lines.length * lineH + 12) + 8
-          + (r2Lines.length * lineH + 12) + 14;
-        return { it, factLines, r1Lines, r2Lines, imgBoxH, h };
-      };
-
-      const leftCards = leftItems.map(prepareCard);
-      const rightCards = rightItems.map(prepareCard);
-      const leftTotalH = leftCards.reduce((s, c) => s + c.h + gapY, 0);
-      const rightTotalH = rightCards.reduce((s, c) => s + c.h + gapY, 0);
-      const modelBoxH = 620;
-      const bodyH = Math.max(leftTotalH, rightTotalH, modelBoxH) + 60;
-      const H = headerH + bodyH;
-
-      canvas.width = W;
-      canvas.height = H;
-
-      // 背景
-      ctx.fillStyle = '#F8F9FA';
-      ctx.fillRect(0, 0, W, H);
-
-      // ヘッダー帯
-      ctx.fillStyle = '#0F172A';
-      ctx.fillRect(0, 0, W, headerH);
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 28px "Noto Sans JP", "Inter", sans-serif';
-      ctx.fillText('等脚類 水陸比較レポート', pad, 48);
-      ctx.fillStyle = '#CBD5E1';
-      ctx.font = '16px "Noto Sans JP", "Inter", sans-serif';
-      const dateStr = submittedDate.toLocaleString('ja-JP');
-      ctx.fillText(
-        `提出者：${appState.session.studentId} ⇄ ペア：${appState.session.partnerId}　｜　提出日時：${dateStr}　｜　違いあり：${loadedItems.length}部位`,
-        pad, 82
-      );
-
-      // 中央モデルカード描画
-      const modelY = headerH + 30 + Math.max(0, (bodyH - 60 - modelBoxH) / 2);
-      ctx.fillStyle = '#F1F5F9';
-      ctx.strokeStyle = '#CBD5E1';
-      ctx.lineWidth = 2;
-      ctx.fillRect(centerX, modelY, centerW, modelBoxH);
-      ctx.strokeRect(centerX, modelY, centerW, modelBoxH);
-
-      ctx.fillStyle = '#475569';
-      ctx.font = 'bold 14px "Noto Sans JP", "Inter", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('左：コツブムシ（反転）　｜　右：オカダンゴムシ', centerX + centerW / 2, modelY + 28);
-      if (modelImg) {
-        ctx.drawImage(modelImg, centerX + 35, modelY + 42, 470, 521);
-      }
-      ctx.fillStyle = '#BE123C';
-      ctx.font = 'bold 14px "Noto Sans JP", "Inter", sans-serif';
-      ctx.fillText('● 赤色の部位：違いがある付属肢', centerX + centerW / 2, modelY + modelBoxH - 18);
-      ctx.textAlign = 'left';
-
-      // 合体モデル内の各部位の相対座標（460x510基準）
-      const PART_POS = {
-        star1: { y: 54, lx: 140, rx: 320 },
-        star2: { y: 88, lx: 115, rx: 345 },
-        pereopod1: { y: 134, lx: 162, rx: 298 },
-        pereopod2: { y: 162, lx: 162, rx: 298 },
-        pereopod3: { y: 190, lx: 162, rx: 298 },
-        pereopod4: { y: 218, lx: 162, rx: 298 },
-        pereopod5: { y: 246, lx: 162, rx: 298 },
-        pereopod6: { y: 274, lx: 162, rx: 298 },
-        pereopod7: { y: 302, lx: 162, rx: 298 },
-        pleopod1: { y: 327, lx: 180, rx: 280 },
-        pleopod2: { y: 349, lx: 180, rx: 280 },
-        pleopod3: { y: 371, lx: 180, rx: 280 },
-        pleopod4: { y: 393, lx: 180, rx: 280 },
-        pleopod5: { y: 415, lx: 180, rx: 280 },
-        tri1: { y: 450, lx: 189, rx: 271 }
-      };
-
-      const drawCardImage = (img, obs, bx, by, bw, bh, bgColor, borderColor, fallbackText) => {
-        ctx.fillStyle = bgColor;
-        ctx.strokeStyle = borderColor;
-        ctx.lineWidth = 1.2;
-        ctx.fillRect(bx, by, bw, bh);
-        ctx.strokeRect(bx, by, bw, bh);
-        if (img) {
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(bx + 2, by + 2, bw - 4, bh - 4);
-          ctx.clip();
-          const t = (obs && obs.transform) || { rotate: 0, flipX: false };
-          ctx.translate(bx + bw / 2, by + bh / 2);
-          ctx.rotate(((t.rotate || 0) * Math.PI) / 180);
-          ctx.scale(t.flipX ? -1 : 1, 1);
-          const scale = Math.min((bw - 8) / img.width, (bh - 8) / img.height);
-          const dw = img.width * scale, dh = img.height * scale;
-          ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
-          ctx.restore();
-        } else {
-          ctx.fillStyle = '#64748B';
-          ctx.font = '12px "Noto Sans JP", "Inter", sans-serif';
-          const lines = wrapText(fallbackText, bw - 14).slice(0, 4);
-          lines.forEach((ln, i) => ctx.fillText(ln, bx + 8, by + 24 + i * 18));
-        }
-      };
-
-      const drawCardList = (cards, x, isLeft) => {
-        let y = headerH + 30;
-        cards.forEach(({ it, factLines, r1Lines, r2Lines, imgBoxH, h }) => {
-          // 引き出し線を先に（手前にも円を描く）
-          const pos = PART_POS[it.partKey] || { y: 250, lx: 180, rx: 280 };
-          const x1 = isLeft ? x + colW : x;
-          const y1 = y + 28;
-          const x2 = centerX + 35 + ((isLeft ? pos.lx : pos.rx) / 460) * 470;
-          const y2 = modelY + 42 + (pos.y / 510) * 521;
-          const mx = (x1 + x2) / 2;
-
-          ctx.save();
-          ctx.strokeStyle = '#DC2626';
-          ctx.lineWidth = 2.4;
-          ctx.setLineDash([6, 4]);
-          ctx.beginPath();
-          ctx.moveTo(x1, y1);
-          ctx.bezierCurveTo(mx, y1, mx, y2, x2, y2);
-          ctx.stroke();
-          ctx.restore();
-
-          // カード本体
-          ctx.fillStyle = '#FFFFFF';
-          ctx.strokeStyle = '#FECDD3';
-          ctx.lineWidth = 2.2;
-          ctx.fillRect(x, y, colW, h);
-          ctx.strokeRect(x, y, colW, h);
-
-          // 部位タイトル
-          ctx.fillStyle = '#E11D48';
-          ctx.beginPath();
-          ctx.arc(x + 20, y + 23, 6, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = '#0F172A';
-          ctx.font = 'bold 17px "Noto Sans JP", "Inter", sans-serif';
-          ctx.fillText(it.partName, x + 34, y + 29);
-
-          // 左右の画像ボックス
-          const imgW = (colW - 28 - 10) / 2;
-          const iy = y + 46;
-          ctx.font = 'bold 11px "Noto Sans JP", "Inter", sans-serif';
-          ctx.fillStyle = '#0369A1';
-          ctx.fillText('コツブムシ（水）', x + 14, iy + 10);
-          ctx.fillStyle = '#B45309';
-          ctx.fillText('ダンゴムシ（陸）', x + 14 + imgW + 10, iy + 10);
-
-          const aqFallback = it.aqObs ? ((it.aqObs.tags || []).join('・') || it.aqObs.note || '観察記録あり') : '未登録';
-          const teFallback = it.teObs ? ((it.teObs.tags || []).join('・') || it.teObs.note || '観察記録あり') : '未登録';
-          drawCardImage(it.aqImgEl, it.aqObs, x + 14, iy + 16, imgW, imgBoxH, '#FFFFFF', '#BAE6FD', aqFallback);
-          drawCardImage(it.teImgEl, it.teObs, x + 14 + imgW + 10, iy + 16, imgW, imgBoxH, '#FFFFFF', '#FDE68A', teFallback);
-
-          // 観察した違い / ① / ②
-          let ty = iy + 16 + imgBoxH + 10;
-          const drawTextBox = (lines, bg, border, color) => {
-            const bh = lines.length * lineH + 12;
-            ctx.fillStyle = bg;
-            ctx.strokeStyle = border;
-            ctx.lineWidth = 1.2;
-            ctx.fillRect(x + 14, ty, colW - 28, bh);
-            ctx.strokeRect(x + 14, ty, colW - 28, bh);
-            ctx.fillStyle = color;
-            ctx.font = '14px "Noto Sans JP", "Inter", sans-serif';
-            lines.forEach((ln, idx) => ctx.fillText(ln, x + 21, ty + 20 + idx * lineH));
-            ty += bh + 8;
-          };
-          drawTextBox(factLines, '#F8FAFC', '#CBD5E1', '#1E293B');
-          drawTextBox(r1Lines, '#EEF2FF', '#C7D2FE', '#3730A3');
-          drawTextBox(r2Lines, '#ECFDF5', '#A7F3D0', '#065F46');
-
-          // 引き出し線の端点（モデル側・カード側）を一番手前に描画
-          ctx.fillStyle = '#DC2626';
-          ctx.strokeStyle = '#FFFFFF';
-          ctx.lineWidth = 2;
-          ctx.beginPath(); ctx.arc(x2, y2, 6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-          ctx.beginPath(); ctx.arc(x1, y1, 4.5, 0, Math.PI * 2); ctx.fill();
-
-          y += h + gapY;
-        });
-      };
-
-      drawCardList(leftCards, leftX, true);
-      drawCardList(rightCards, rightX, false);
-
-      // PNGとして自動ダウンロード
-      const stamp = `${submittedDate.getFullYear()}${String(submittedDate.getMonth() + 1).padStart(2, '0')}${String(submittedDate.getDate()).padStart(2, '0')}`;
-      const filename = `isopod_report_${appState.session.studentId}_${appState.session.partnerId}_${stamp}.png`;
-      const link = document.createElement('a');
-      link.download = filename;
-      link.href = canvas.toDataURL('image/png');
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
-    }
-
-    function openTeacherPasswordModal() {
-      document.getElementById('teacher-pw-input').value = '';
-      document.getElementById('teacher-pw-modal').classList.remove('hidden');
-      document.getElementById('teacher-pw-modal').classList.add('flex');
-    }
-    function closeTeacherPasswordModal() {
-      document.getElementById('teacher-pw-modal').classList.add('hidden');
-      document.getElementById('teacher-pw-modal').classList.remove('flex');
-    }
-    function verifyTeacherPassword() {
-      const val = (document.getElementById('teacher-pw-input').value || '').trim();
-      if (val === getTodayPassword()) {
-        try { localStorage.setItem(TEACHER_SESSION_KEY, 'true'); } catch (e) {}
-        closeTeacherPasswordModal();
-        loadGasUrl();
-        renderTeacherPairs();
-        fetchTeacherReports();
-        document.getElementById('teacher-modal').classList.remove('hidden');
-        document.getElementById('teacher-modal').classList.add('flex');
-      } else {
-        showToast('パスワードが違います', 'error');
-      }
-    }
-    async function loginByStudentId() {
-      const id = (document.getElementById('setup-my-id').value || '').trim();
-      if (!id) return showToast('個人番号を入力してください', 'error');
-      if (id.toUpperCase() === 'A' || id.toUpperCase() === 'B') {
-        quickTestLogin(id);
-        return;
-      }
-      // GASが設定されていれば最新のペア設定を取得してから照合
-      const gasUrl = loadGasUrl();
-      let pairs = loadPairs();
-      if (gasUrl) {
-        try {
-          const res = await fetch(`${gasUrl}?action=getPairs`);
-          const json = await res.json();
-          if (json && json.ok && Array.isArray(json.pairs)) {
-            pairs = json.pairs;
-            savePairsLocal(pairs);
-          }
-        } catch (e) {}
-      }
-      const matchAq = pairs.find(p => String(p.aqId) === id);
-      const matchTe = pairs.find(p => String(p.teId) === id);
-      if (matchAq) {
-        appState.session = { studentId: id, partnerId: String(matchAq.teId), role: 'aquatic' };
-        enterApp(1);
-        saveAppState();
-        fetchPartnerObservations();
-        showToast(`水生（コツブムシ）担当としてログイン（ペア：${matchAq.teId}）`, 'success');
-        return;
-      }
-      if (matchTe) {
-        appState.session = { studentId: id, partnerId: String(matchTe.aqId), role: 'terrestrial' };
-        enterApp(1);
-        saveAppState();
-        fetchPartnerObservations();
-        showToast(`陸生（オカダンゴムシ）担当としてログイン（ペア：${matchTe.aqId}）`, 'success');
-        return;
-      }
-      appState.session = { studentId: id, partnerId: 'ペア未設定', role: 'aquatic' };
-      enterApp(1);
-      saveAppState();
-      showToast(`個人番号 ${id} でログインしました（ペア未登録）`, 'info');
-    }
-    function closeTeacherModal() {
-      document.getElementById('teacher-modal').classList.add('hidden');
-      document.getElementById('teacher-modal').classList.remove('flex');
-    }
-
-    function logoutTeacherModal() {
-      try { localStorage.removeItem(TEACHER_SESSION_KEY); } catch (e) {}
-      closeTeacherModal();
-      showToast('教員用ページからログアウトしました', 'info');
-    }
-
-    function renderTeacherReports() {
-      document.getElementById('teacher-report-list').innerHTML = sampleTeacherReports.map((r, i) => `
-        <div class="px-4 py-3 flex items-center justify-between hover:bg-slate-50">
-          <div>
-            <div class="font-bold text-slate-900">${r.studentId} ⇄ ${r.partnerId} <span class="ml-2 px-2 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[10px]">違いあり ${r.diffCount}部位</span></div>
-            <div class="text-[11px] text-slate-500 mt-0.5">${new Date(r.submittedAt).toLocaleString('ja-JP')}</div>
-          </div>
-          <button type="button" onclick="openTeacherReportModal(${i})" class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white font-bold hover:bg-slate-800">表示</button>
-        </div>`).join('');
     }
     function openTeacherReportModal(idx) {
       const r = sampleTeacherReports[idx];
@@ -1599,85 +1300,10 @@ function doPost(e) {
       document.getElementById('teacher-report-modal-title').textContent = `${r.studentId} ⇄ ${r.partnerId}（${new Date(r.submittedAt).toLocaleString('ja-JP')}）`;
       const body = document.getElementById('teacher-report-modal-body');
       body.innerHTML = buildCalloutReportHTML('teacher', r.items || [], false);
+      applyDiffHighlightToMergedSvg('teacher-merged-svg', (r.items || []).map(it => it.partKey));
       document.getElementById('teacher-report-modal').classList.remove('hidden');
       document.getElementById('teacher-report-modal').classList.add('flex');
       requestAnimationFrame(() => drawCalloutLines('teacher', (r.items || []).map(it => it.partKey)));
-    }
-    function closeTeacherReportModal() {
-      document.getElementById('teacher-report-modal').classList.add('hidden');
-      document.getElementById('teacher-report-modal').classList.remove('flex');
-    }
-
-    function copyCodeGs() {
-      const ta = document.createElement('textarea');
-      ta.value = CODE_GS_TEXT;
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      ta.remove();
-      showToast('Code.gs をコピーしました！', 'success');
-    }
-
-    const tooltipEl = document.getElementById('hover-tooltip');
-    function handlePartHover(e, key) { document.getElementById('tooltip-title').textContent = PARTS_META[key].name; tooltipEl.classList.remove('hidden'); moveTooltip(e); }
-    function moveTooltip(e) { if (!tooltipEl.classList.contains('hidden')) { tooltipEl.style.left = `${Math.min(e.clientX + 14, window.innerWidth - 230)}px`; tooltipEl.style.top = `${e.clientY + 14}px`; } }
-    function handlePartLeave() { tooltipEl.classList.add('hidden'); }
-
-    function getTransformCSS(t) { return t ? `transform: rotate(${t.rotate || 0}deg) scaleX(${t.flipX ? -1 : 1});` : ''; }
-
-    function openPartModal(part) {
-      const role = appState.session.role;
-      const existing = appState.observations[role][part] || { image: null, tags: [], note: '', transform: { rotate: 0, flipX: false } };
-      modalContext = { part, tempImage: existing.image || null, tempTags: [...(existing.tags || [])], tempTransform: { ...(existing.transform || { rotate: 0, flipX: false }) } };
-      document.getElementById('modal-header-bg').className = `px-5 py-3.5 border-b flex items-center justify-between ${role === 'aquatic' ? 'bg-sky-50 border-sky-200' : 'bg-amber-50 border-amber-200'}`;
-      document.getElementById('modal-role-badge').textContent = role === 'aquatic' ? 'コツブムシ（水生）' : 'オカダンゴムシ（陸生）';
-      document.getElementById('modal-role-badge').className = `inline-block px-2 py-0.5 rounded text-[11px] font-bold text-white mb-0.5 ${role === 'aquatic' ? 'bg-sky-600' : 'bg-amber-600'}`;
-      document.getElementById('modal-part-title').textContent = PARTS_META[part].name;
-      document.getElementById('modal-part-guide').textContent = PARTS_META[part].guide;
-      document.getElementById('modal-note-input').value = existing.note || '';
-      document.getElementById('modal-file-input').value = '';
-      updateModalImagePreview();
-      renderModalQuickTags();
-      document.getElementById('part-modal').classList.remove('hidden');
-      document.getElementById('part-modal').classList.add('flex');
-    }
-    function closePartModal() { document.getElementById('part-modal').classList.add('hidden'); document.getElementById('part-modal').classList.remove('flex'); }
-    function handleImageUpload(e) {
-      const f = e.target.files && e.target.files[0]; if (!f) return;
-      const r = new FileReader();
-      r.onload = ev => { modalContext.tempImage = ev.target.result; modalContext.tempTransform = { rotate: 0, flipX: false }; updateModalImagePreview(); };
-      r.readAsDataURL(f);
-    }
-    function updateModalImagePreview() {
-      document.getElementById('modal-preview-wrapper').innerHTML = modalContext.tempImage
-        ? `<img src="${modalContext.tempImage}" style="${getTransformCSS(modalContext.tempTransform)}" class="max-h-full max-w-full object-contain">`
-        : `<span class="text-xs text-slate-400">画像が選択されていません</span>`;
-    }
-    function transformModalImage(act) {
-      if (!modalContext.tempImage) return;
-      if (act === 'rotL') modalContext.tempTransform.rotate = (modalContext.tempTransform.rotate + 270) % 360;
-      if (act === 'rotR') modalContext.tempTransform.rotate = (modalContext.tempTransform.rotate + 90) % 360;
-      if (act === 'flip') modalContext.tempTransform.flipX = !modalContext.tempTransform.flipX;
-      updateModalImagePreview();
-    }
-    function clearModalImage() { modalContext.tempImage = null; updateModalImagePreview(); }
-    function renderModalQuickTags() {
-      const c = document.getElementById('modal-quick-tags'); c.innerHTML = '';
-      (PARTS_META[modalContext.part].tags || []).forEach(tag => {
-        const active = modalContext.tempTags.includes(tag);
-        const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = tag;
-        btn.className = active ? 'px-2.5 py-1 rounded-full text-xs font-bold bg-slate-900 text-white' : 'px-2.5 py-1 rounded-full text-xs bg-white border border-slate-300 hover:bg-slate-100';
-        btn.onclick = () => { modalContext.tempTags = active ? modalContext.tempTags.filter(t => t !== tag) : [...modalContext.tempTags, tag]; renderModalQuickTags(); };
-        c.appendChild(btn);
-      });
-    }
-    function savePartData() {
-      const role = appState.session.role, note = document.getElementById('modal-note-input').value.trim();
-      const { part, tempImage, tempTags, tempTransform } = modalContext;
-      if (!tempImage && !tempTags.length && !note) delete appState.observations[role][part];
-      else appState.observations[role][part] = { image: tempImage, tags: tempTags, note, transform: tempTransform };
-      updateProgressUI(); saveAppState(); closePartModal();
-      showToast(`${PARTS_META[part].name}の記録を保存しました`, 'success');
     }
 
     function showToast(msg, type = 'info') {
@@ -1915,6 +1541,346 @@ function doPost(e) {
         }
       }, 30000);
     });
+
+    // =========================================================================
+    // 補完：ログイン・教員認証・部位観察モーダル・PNG出力・ツールチップ
+    // =========================================================================
+
+    function getTransformCSS(t) {
+      if (!t) return '';
+      const rot = t.rotate || 0;
+      const sx = t.flipX ? -1 : 1;
+      return `transform: rotate(${rot}deg) scaleX(${sx});`;
+    }
+
+    async function loginByStudentId() {
+      const input = document.getElementById('setup-my-id');
+      const id = ((input && input.value) || '').trim();
+      if (!id) return showToast('個人番号を入力してください', 'error');
+
+      const upper = id.toUpperCase();
+      if (upper === 'A' || upper === 'B') {
+        quickTestLogin(upper);
+        return;
+      }
+
+      // GASにペア設定がある場合は最新を取得
+      const gasUrl = loadGasUrl();
+      let pairs = loadPairs();
+      if (gasUrl) {
+        try {
+          const res = await fetch(`${gasUrl}?action=getPairs&_t=${Date.now()}`);
+          const json = await res.json();
+          if (json && json.ok && Array.isArray(json.pairs)) {
+            pairs = json.pairs;
+            savePairsLocal(pairs);
+          }
+        } catch (e) {}
+      }
+
+      const aqMatch = pairs.find(p => String(p.aqId).trim() === id);
+      const teMatch = pairs.find(p => String(p.teId).trim() === id);
+
+      if (aqMatch) {
+        appState.session = { studentId: id, partnerId: String(aqMatch.teId).trim(), role: 'aquatic' };
+      } else if (teMatch) {
+        appState.session = { studentId: id, partnerId: String(teMatch.aqId).trim(), role: 'terrestrial' };
+      } else {
+        // 未登録番号でもログイン可能（ペア未設定）
+        appState.session = { studentId: id, partnerId: 'ペア未設定', role: 'aquatic' };
+        showToast('ペア設定に未登録の番号です（教員ページで割り当てを確認してください）', 'info');
+      }
+
+      appState.hypotheses = {};
+      enterApp(1);
+      saveAppState();
+      if (aqMatch || teMatch) {
+        showToast(`ログイン：${id}（${appState.session.role === 'aquatic' ? 'コツブムシ' : 'オカダンゴムシ'}担当 ⇄ ペア：${appState.session.partnerId}）`, 'success');
+      }
+    }
+
+    function openTeacherPasswordModal() {
+      let loggedIn = false;
+      try { loggedIn = sessionStorage.getItem(TEACHER_SESSION_KEY) === '1'; } catch (e) {}
+      if (loggedIn) {
+        openTeacherModal();
+        return;
+      }
+      const input = document.getElementById('teacher-pw-input');
+      if (input) input.value = '';
+      const modal = document.getElementById('teacher-pw-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      setTimeout(() => input && input.focus(), 50);
+    }
+
+    function closeTeacherPasswordModal() {
+      const modal = document.getElementById('teacher-pw-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function verifyTeacherPassword() {
+      const input = document.getElementById('teacher-pw-input');
+      const pw = ((input && input.value) || '').trim();
+      if (pw !== getTodayPassword()) {
+        return showToast('パスワードが違います（ヒント：本日の日付8桁）', 'error');
+      }
+      try { sessionStorage.setItem(TEACHER_SESSION_KEY, '1'); } catch (e) {}
+      closeTeacherPasswordModal();
+      openTeacherModal();
+      showToast('教員用ページにログインしました', 'success');
+    }
+
+    function openTeacherModal() {
+      loadGasUrl();
+      renderTeacherPairs();
+      renderTeacherReports();
+      const modal = document.getElementById('teacher-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function logoutTeacherModal() {
+      try { sessionStorage.removeItem(TEACHER_SESSION_KEY); } catch (e) {}
+      const modal = document.getElementById('teacher-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+      showToast('教員用ページからログアウトしました', 'info');
+    }
+
+    function renderTeacherReports() {
+      const el = document.getElementById('teacher-report-list');
+      if (!el) return;
+      if (!sampleTeacherReports.length) {
+        el.innerHTML = `<div class="px-4 py-4 text-center text-slate-400 text-[11px]">提出済みのレポートはまだありません。</div>`;
+        return;
+      }
+      el.innerHTML = sampleTeacherReports.map((r, idx) => {
+        const dt = r.submittedAt ? new Date(r.submittedAt).toLocaleString('ja-JP') : '日時不明';
+        return `
+          <div class="px-4 py-2.5 flex items-center justify-between gap-2 hover:bg-slate-50">
+            <div class="min-w-0">
+              <div class="font-bold text-slate-900 truncate">${r.studentId} ⇄ ${r.partnerId} <span class="ml-1 px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-200 text-[10px]">違い ${r.diffCount || 0}部位</span></div>
+              <div class="text-[10px] text-slate-500">${dt}</div>
+            </div>
+            <button type="button" onclick="openTeacherReportModal(${idx})" class="px-3 py-1 rounded-lg bg-slate-900 text-white text-[11px] font-bold hover:bg-slate-800 shrink-0">表示</button>
+          </div>`;
+      }).join('');
+    }
+
+    function closeTeacherReportModal() {
+      const modal = document.getElementById('teacher-report-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function handlePartHover(ev, key) {
+      const meta = PARTS_META[key];
+      if (!meta) return;
+      const tip = document.getElementById('hover-tooltip');
+      const title = document.getElementById('tooltip-title');
+      if (title) title.textContent = meta.name;
+      if (tip) {
+        tip.classList.remove('hidden');
+        moveTooltip(ev);
+      }
+    }
+
+    function moveTooltip(ev) {
+      const tip = document.getElementById('hover-tooltip');
+      if (!tip || tip.classList.contains('hidden')) return;
+      tip.style.left = `${ev.clientX + 14}px`;
+      tip.style.top = `${ev.clientY + 14}px`;
+    }
+
+    function handlePartLeave() {
+      const tip = document.getElementById('hover-tooltip');
+      if (tip) tip.classList.add('hidden');
+    }
+
+    function openPartModal(partKey) {
+      const meta = PARTS_META[partKey];
+      if (!meta) return;
+      const role = appState.session.role || 'aquatic';
+      const isAq = role === 'aquatic';
+      const existing = (appState.observations[role] && appState.observations[role][partKey]) || {};
+
+      modalContext = {
+        part: partKey,
+        tempImage: existing.image || null,
+        tempTags: Array.isArray(existing.tags) ? [...existing.tags] : [],
+        tempTransform: existing.transform ? { ...existing.transform } : { rotate: 0, flipX: false }
+      };
+
+      const header = document.getElementById('modal-header-bg');
+      const badge = document.getElementById('modal-role-badge');
+      if (header) header.className = `px-5 py-3.5 border-b flex items-center justify-between ${isAq ? 'bg-sky-50 border-sky-200' : 'bg-amber-50 border-amber-200'}`;
+      if (badge) {
+        badge.textContent = isAq ? 'コツブムシ（水生）' : 'オカダンゴムシ（陸生）';
+        badge.className = `inline-block px-2 py-0.5 rounded text-[11px] font-bold text-white mb-0.5 ${isAq ? 'bg-sky-600' : 'bg-amber-600'}`;
+      }
+      document.getElementById('modal-part-title').textContent = meta.name;
+      document.getElementById('modal-part-guide').textContent = meta.guide;
+      document.getElementById('modal-note-input').value = existing.note || '';
+      document.getElementById('modal-file-input').value = '';
+
+      renderModalPreview();
+      renderModalTags(meta.tags || []);
+
+      const modal = document.getElementById('part-modal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function closePartModal() {
+      const modal = document.getElementById('part-modal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function renderModalPreview() {
+      const wrap = document.getElementById('modal-preview-wrapper');
+      if (!wrap) return;
+      if (modalContext.tempImage) {
+        wrap.innerHTML = `<img src="${modalContext.tempImage}" style="${getTransformCSS(modalContext.tempTransform)}" class="max-h-full max-w-full object-contain">`;
+      } else {
+        wrap.innerHTML = `<span class="text-slate-400">まだ画像が選択されていません</span>`;
+      }
+    }
+
+    function renderModalTags(tags) {
+      const box = document.getElementById('modal-quick-tags');
+      if (!box) return;
+      box.innerHTML = tags.map(t => {
+        const active = modalContext.tempTags.includes(t);
+        const cls = active
+          ? 'bg-slate-900 text-white border-slate-900'
+          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100';
+        return `<button type="button" onclick="toggleModalTag('${t.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-full border text-[11px] font-medium transition ${cls}">${t}</button>`;
+      }).join('');
+    }
+
+    function toggleModalTag(tag) {
+      const idx = modalContext.tempTags.indexOf(tag);
+      if (idx >= 0) modalContext.tempTags.splice(idx, 1);
+      else modalContext.tempTags.push(tag);
+      const meta = PARTS_META[modalContext.part];
+      renderModalTags((meta && meta.tags) || []);
+    }
+
+    function handleImageUpload(ev) {
+      const file = ev.target && ev.target.files && ev.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const maxW = 800;
+          const scale = img.width > maxW ? maxW / img.width : 1;
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * scale);
+          c.height = Math.round(img.height * scale);
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          modalContext.tempImage = c.toDataURL('image/jpeg', 0.8);
+          modalContext.tempTransform = { rotate: 0, flipX: false };
+          renderModalPreview();
+        };
+        img.src = e.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function transformModalImage(op) {
+      if (!modalContext.tempImage) return;
+      if (op === 'rotL') modalContext.tempTransform.rotate = (modalContext.tempTransform.rotate - 90) % 360;
+      if (op === 'rotR') modalContext.tempTransform.rotate = (modalContext.tempTransform.rotate + 90) % 360;
+      if (op === 'flip') modalContext.tempTransform.flipX = !modalContext.tempTransform.flipX;
+      renderModalPreview();
+    }
+
+    function clearModalImage() {
+      modalContext.tempImage = null;
+      modalContext.tempTransform = { rotate: 0, flipX: false };
+      document.getElementById('modal-file-input').value = '';
+      renderModalPreview();
+    }
+
+    function savePartData() {
+      const role = appState.session.role || 'aquatic';
+      if (!appState.observations[role]) appState.observations[role] = {};
+      const note = document.getElementById('modal-note-input').value || '';
+      appState.observations[role][modalContext.part] = {
+        image: modalContext.tempImage,
+        tags: [...modalContext.tempTags],
+        transform: { ...modalContext.tempTransform },
+        note
+      };
+      saveAppState();
+      updateProgressUI();
+      closePartModal();
+      showToast(`${PARTS_META[modalContext.part].name}の記録を保存しました`, 'success');
+    }
+
+    function downloadReportAsPng(items, nowDate) {
+      try {
+        const list = items || getDiffItems();
+        const dt = nowDate || new Date();
+        const canvas = document.createElement('canvas');
+        const W = 1200;
+        const rowH = 145;
+        const H = Math.max(520, 170 + list.length * rowH + 60);
+        canvas.width = W;
+        canvas.height = H;
+        const ctx = canvas.getContext('2d');
+
+        ctx.fillStyle = '#F8F9FA';
+        ctx.fillRect(0, 0, W, H);
+
+        ctx.fillStyle = '#0F172A';
+        ctx.fillRect(0, 0, W, 100);
+        ctx.fillStyle = '#38BDF8';
+        ctx.font = 'bold 16px "Noto Sans JP", sans-serif';
+        ctx.fillText('等脚類 水陸比較マトリクス＆仮説検証ボード 提出レポート', 40, 38);
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 24px "Noto Sans JP", sans-serif';
+        ctx.fillText(`個人番号：${appState.session.studentId}  ⇄  ペア：${appState.session.partnerId}`, 40, 76);
+        ctx.textAlign = 'right';
+        ctx.font = '15px "Noto Sans JP", sans-serif';
+        ctx.fillStyle = '#CBD5E1';
+        ctx.fillText(`提出日時：${dt.toLocaleString('ja-JP')} ｜ 違いあり：${list.length}部位`, W - 40, 74);
+        ctx.textAlign = 'left';
+
+        list.forEach((it, i) => {
+          const y = 130 + i * rowH;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.strokeStyle = '#E2E8F0';
+          ctx.lineWidth = 2;
+          ctx.fillRect(40, y, W - 80, rowH - 16);
+          ctx.strokeRect(40, y, W - 80, rowH - 16);
+
+          ctx.fillStyle = '#DC2626';
+          ctx.fillRect(40, y, 8, rowH - 16);
+
+          ctx.fillStyle = '#0F172A';
+          ctx.font = 'bold 18px "Noto Sans JP", sans-serif';
+          ctx.fillText(`● ${it.partName}`, 64, y + 32);
+
+          ctx.fillStyle = '#334155';
+          ctx.font = '14px "Noto Sans JP", sans-serif';
+          ctx.fillText(`違い：${(it.fact || '未入力').slice(0, 68)}`, 64, y + 62);
+          ctx.fillStyle = '#3730A3';
+          ctx.fillText(`① 最初の考察：${(it.reason || '未入力').slice(0, 64)}`, 64, y + 88);
+          ctx.fillStyle = '#065F46';
+          ctx.fillText(`② 協議後の考察：${(it.reasonAfter || '未入力').slice(0, 63)}`, 64, y + 114);
+        });
+
+        const a = document.createElement('a');
+        a.download = `isopod_report_${appState.session.studentId}_${dt.toISOString().slice(0, 10)}.png`;
+        a.href = canvas.toDataURL('image/png');
+        a.click();
+      } catch (e) {}
+    }
   </script>
 </body>
 </html>
