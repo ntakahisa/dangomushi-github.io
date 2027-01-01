@@ -71,13 +71,14 @@
         <div class="space-y-2">
           <label for="setup-my-id" class="block text-xs font-bold text-slate-700">個人番号を入力して始める</label>
           <div class="flex gap-2">
-            <input type="text" id="setup-my-id" placeholder="例：2301（テスト時は A または B）"
+            <input type="text" id="setup-my-id" placeholder="例：2301（教員登録済みの番号）"
               onkeydown="if(event.key==='Enter') loginByStudentId()"
               class="flex-1 rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm outline-none focus:border-sky-500 focus:ring-2 focus:ring-sky-100">
             <button type="button" onclick="loginByStudentId()" class="px-5 py-2.5 rounded-xl bg-slate-900 text-white text-sm font-bold hover:bg-slate-800 shrink-0">
               始める
             </button>
           </div>
+          <p id="login-gas-hint" class="text-[11px] text-slate-500"></p>
         </div>
       </div>
     </div>
@@ -85,14 +86,13 @@
 
   <!-- アプリ本体 -->
   <div id="app-shell" class="hidden min-h-screen flex flex-col">
-    <!-- ヘッダー -->
     <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
       <div class="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex items-center justify-between gap-3">
         <div class="flex items-center gap-3 min-w-0">
           <div id="header-role-icon" class="w-9 h-9 rounded-xl bg-sky-600 text-white flex items-center justify-center shrink-0 font-bold text-sm">水</div>
           <div class="min-w-0">
             <h1 class="text-sm sm:text-base font-bold text-slate-900 truncate">等脚類 水陸比較マトリクス＆仮説検証ボード</h1>
-            <p id="header-session-info" class="text-[11px] text-slate-500 truncate">ログイン中：A ⇄ B</p>
+            <p id="header-session-info" class="text-[11px] text-slate-500 truncate">ログイン中：未設定</p>
           </div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -107,9 +107,7 @@
       </div>
     </header>
 
-    <!-- メインコンテンツ -->
     <main class="flex-1 max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
-      <!-- ステップタブ -->
       <div class="flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-white rounded-2xl p-1.5 border border-slate-200 shadow-xs">
         <button type="button" id="tab-step-1" onclick="setActiveStep(1)" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold bg-slate-900 text-white text-center">STEP 1：観察記録</button>
         <button type="button" id="tab-step-2" onclick="setActiveStep(2)" class="flex-1 py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 text-center">STEP 2：違いを登録</button>
@@ -151,13 +149,15 @@
             <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold bg-rose-600 text-white mr-1.5">STEP 2</span>
             <h2 class="inline text-sm font-bold text-slate-900">形態的な違いを判定・登録</h2>
           </div>
-          <button type="button" onclick="setActiveStep(1)" class="text-xs text-slate-600 hover:text-slate-900 underline">← STEP 1に戻る</button>
+          <div class="flex items-center gap-3">
+            <button type="button" onclick="manualSyncPairNow()" class="text-xs text-indigo-700 hover:text-indigo-900 font-bold">🔄 今すぐペア同期</button>
+            <button type="button" onclick="setActiveStep(1)" class="text-xs text-slate-600 hover:text-slate-900 underline">← STEP 1に戻る</button>
+          </div>
         </div>
 
-        <!-- ペア待機ステータスバナー -->
         <div id="partner-waiting-banner" class="hidden rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 flex items-center justify-center gap-2 text-xs font-bold text-amber-900">
           <span class="w-2.5 h-2.5 rounded-full bg-amber-500 animate-pulse"></span>
-          <span>まだペアが終わってないよ（3秒ごとに自動でGASへ確認中...）</span>
+          <span>まだペアの観察記録が届いていません（3秒ごとにGASへ確認中...）</span>
         </div>
 
         <div id="compare-side-view" class="relative grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
@@ -195,7 +195,7 @@
         </div>
 
         <div id="diff-editor-hint" class="bg-slate-50 rounded-xl border border-dashed border-slate-300 px-4 py-2.5 text-center text-xs text-slate-600">
-          中央の合体図の付属肢に<strong>カーソルを合わせる</strong>と両側の記録が表示され，<strong>クリック</strong>すると「違いがある／ない」を登録できます。
+          中央の合体図の付属肢に<strong>カーソルを合わせる</strong>と両側の記録が表示され，<strong>クリック</strong>すると「違いがある／ない」を登録してペアと共有できます。
         </div>
 
         <div id="diff-editor-panel" class="hidden bg-slate-50 rounded-xl border-2 border-indigo-400 p-4 space-y-3 shadow-sm">
@@ -213,7 +213,7 @@
             class="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs outline-none focus:border-rose-500"></textarea>
           <div class="flex justify-end gap-2">
             <button type="button" onclick="cancelDiffEdit()" class="px-4 py-1.5 rounded-xl bg-white border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-100">キャンセル</button>
-            <button type="button" onclick="commitDiffEdit()" class="px-4 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">違いを登録する</button>
+            <button type="button" onclick="commitDiffEdit()" class="px-4 py-1.5 rounded-xl bg-indigo-600 text-white text-xs font-bold hover:bg-indigo-700">違いを登録して共有</button>
           </div>
         </div>
 
@@ -270,9 +270,7 @@
         </div>
         <button type="button" onclick="closeSubmitConfirmModal()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs">閉じる</button>
       </div>
-      <div id="submit-confirm-preview-body" class="p-5 overflow-y-auto space-y-4 text-xs bg-slate-50">
-        <!-- JSでプレビュー内容を描画 -->
-      </div>
+      <div id="submit-confirm-preview-body" class="p-5 overflow-y-auto space-y-4 text-xs bg-slate-50"></div>
       <div class="px-5 py-3.5 border-t border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
         <p class="text-[11px] text-slate-500">※「はい」を押すと教員に提出され、あなたのPCにもPNG画像が自動保存されます。</p>
         <div class="flex gap-2">
@@ -295,7 +293,6 @@
         <button type="button" onclick="logoutTeacherModal()" class="px-3 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/40 text-rose-200 border border-rose-400/30 text-xs font-bold">ログアウト</button>
       </div>
       <div class="p-5 overflow-y-auto space-y-5 text-xs">
-        <!-- 1. GAS URL設定 -->
         <div class="space-y-2.5 border-b border-slate-200 pb-4">
           <h3 class="font-bold text-slate-900">1. Google Apps Script (GAS) ウェブアプリURL</h3>
           <div class="flex gap-2">
@@ -305,12 +302,40 @@
             <button type="button" onclick="testGasConnection()" class="px-3.5 py-2 rounded-xl bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold hover:bg-indigo-100 shrink-0">接続テスト</button>
           </div>
           <p id="teacher-gas-status" class="text-[11px] text-slate-500"></p>
-          <p class="text-[10px] text-slate-400">※ 保存したURLは、教員がログアウトしても消えず、別のURLに貼り替えて保存するまで維持されます。</p>
 
-          <!-- 生徒配布用URL 自動発行ボックス（ペア確認完了後に発行） -->
+          <!-- 隠しタブ：GAS設定手順＆Code.gs -->
+          <div class="rounded-xl border border-slate-200 bg-slate-50 overflow-hidden">
+            <button type="button" id="gas-secret-tab-btn" onclick="toggleGasSecretTab()"
+              aria-expanded="false" aria-controls="gas-secret-tab-panel"
+              class="w-full px-3.5 py-2.5 flex items-center justify-between text-left hover:bg-slate-100 transition">
+              <span class="font-bold text-slate-800 text-[11px]">🗝️ 隠しタブ：GAS設定方法＆Code.gs（初回構築用）</span>
+              <span id="gas-secret-tab-arrow" class="text-[11px] font-bold text-slate-500">開く ▾</span>
+            </button>
+            <div id="gas-secret-tab-panel" class="hidden border-t border-slate-200 bg-white p-3.5 space-y-3">
+              <ol class="list-decimal list-inside space-y-1 text-[11px] text-slate-700 leading-relaxed bg-slate-50 rounded-lg p-3 border border-slate-200">
+                <li>Googleスプレッドシートを開き、<strong>拡張機能 → Apps Script</strong> を開く。</li>
+                <li>下の <strong>Code.gs</strong> を「コピー」してエディタに貼り付け、保存（Ctrl+S / Cmd+S）する。</li>
+                <li><strong>デプロイ → 新しいデプロイ → ウェブアプリ</strong> を選択し、アクセスできるユーザーを<strong>「全員」</strong>にしてデプロイする。</li>
+                <li>発行された <code>/exec</code> URL を上の欄に貼り付けて「保存」→「接続テスト」を行う。</li>
+                <li>シート構造や <code>Code.gs</code> を変更したときは、<strong>新しいデプロイ</strong>で再デプロイする。</li>
+              </ol>
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between">
+                  <span class="font-bold text-slate-800 text-[11px]">Code.gs</span>
+                  <button type="button" onclick="copyCodeGsText()"
+                    class="px-3 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold">
+                    📋 Code.gs をコピー
+                  </button>
+                </div>
+                <textarea id="teacher-code-gs-textarea" readonly rows="10"
+                  class="w-full rounded-lg border border-slate-300 bg-slate-950 text-emerald-200 font-mono text-[10px] leading-relaxed p-3 outline-none select-all"></textarea>
+              </div>
+            </div>
+          </div>
+
           <div id="student-share-url-box" class="hidden rounded-xl border border-emerald-200 bg-emerald-50/60 p-3 space-y-2">
             <div class="flex items-center justify-between gap-2">
-              <span class="font-bold text-emerald-900 text-[11px]">🔗 生徒配布用URL（ペアシート確認済み・このURLを生徒に渡してください）</span>
+              <span class="font-bold text-emerald-900 text-[11px]">🔗 生徒配布用URL</span>
               <span class="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-bold">GAS自動連携</span>
             </div>
             <div class="flex gap-2">
@@ -324,12 +349,11 @@
           </div>
         </div>
 
-        <!-- 2. ペア・担当種の割り当て設定 -->
         <div class="space-y-3 border-b border-slate-200 pb-4">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h3 class="font-bold text-slate-900">2. ペア・担当種の割り当て設定 → 3. ペアの確認（シート作成確認）</h3>
-              <p class="text-[11px] text-slate-500 mt-0.5">登録した個人番号で生徒がログインすると、自動で担当種とペア相手が割り当てられます。「ペア確認」でGAS上のシート作成を確認してから生徒用URLが発行されます。</p>
+              <h3 class="font-bold text-slate-900">2. ペア・担当種の割り当て設定 → 3. ペア確認</h3>
+              <p class="text-[11px] text-slate-500 mt-0.5">登録した個人番号で生徒がログインすると、GASのペア表から担当種と相手番号が自動確定します。</p>
             </div>
             <div class="flex gap-1.5">
               <button type="button" onclick="syncPairsFromGas()" class="px-3 py-1.5 rounded-lg bg-slate-100 text-slate-700 border border-slate-200 font-bold hover:bg-slate-200">
@@ -357,15 +381,13 @@
             </button>
           </div>
           <div id="teacher-pair-list" class="border border-slate-200 rounded-xl divide-y divide-slate-100 bg-white max-h-40 overflow-y-auto"></div>
-          <p id="pair-sheet-verify-status" class="text-[11px] text-slate-500">未確認：GASにペアごとのシートが作成されたことを確認してから生徒用URLを発行してください。</p>
+          <p id="pair-sheet-verify-status" class="text-[11px] text-slate-500">未確認：GASにペアシートが作成されたことを確認してから生徒用URLを発行してください。</p>
         </div>
 
-        <!-- 3. 提出済み共有レポート一覧 -->
         <div class="space-y-3">
           <div class="flex items-center justify-between">
             <div>
               <h3 class="font-bold text-slate-900">4. 提出済み共有レポート一覧</h3>
-              <p class="text-[11px] text-slate-500 mt-0.5">「表示」を押すと、中央モデル＋引き出し線付きで詳細が開きます。</p>
             </div>
             <button type="button" onclick="fetchTeacherReports()" class="px-3 py-1.5 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-200 font-bold hover:bg-indigo-100">
               🔄 最新を取得
@@ -383,7 +405,7 @@
       <div class="bg-slate-900 px-5 py-3.5 text-white flex items-center justify-between">
         <div>
           <span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-bold">提出レポート詳細</span>
-          <h3 id="teacher-report-modal-title" class="text-sm font-bold mt-0.5">A ⇄ B</h3>
+          <h3 id="teacher-report-modal-title" class="text-sm font-bold mt-0.5">未設定</h3>
         </div>
         <button type="button" onclick="closeTeacherReportModal()" class="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-xs">閉じる</button>
       </div>
@@ -481,7 +503,12 @@
 
     const CODE_GS_TEXT = `const SHEET_PAIRS = 'ペア設定';
 const SHEET_SUBMISSIONS = '提出データ';
+const SHEET_DIFFS = '違い共有';
 const SHEET_REPORTS = '共有レポート提出';
+
+function jsonOut_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
 
 function getOrCreateSheet_(name, headers) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
@@ -500,9 +527,50 @@ function pairSheetName_(aqId, teId) {
 function deleteSheetIfExists_(name) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
   const sh = ss.getSheetByName(name);
-  if (sh && ss.getSheets().length > 1) {
-    ss.deleteSheet(sh);
+  if (sh && ss.getSheets().length > 1) ss.deleteSheet(sh);
+}
+
+function resolvePair_(studentId) {
+  const id = String(studentId || '').trim();
+  const sh = getOrCreateSheet_(SHEET_PAIRS, ['水生(コツブムシ)番号', '陸生(ダンゴムシ)番号']);
+  const rows = sh.getDataRange().getValues().slice(1);
+  for (let i = 0; i < rows.length; i++) {
+    const aq = String(rows[i][0] || '').trim();
+    const te = String(rows[i][1] || '').trim();
+    if (!aq || !te) continue;
+    if (aq === id) return { found: true, aqId: aq, teId: te, role: 'aquatic', partnerId: te, pairKey: aq + '_' + te };
+    if (te === id) return { found: true, aqId: aq, teId: te, role: 'terrestrial', partnerId: aq, pairKey: aq + '_' + te };
   }
+  return { found: false, aqId: '', teId: '', role: 'aquatic', partnerId: 'ペア未設定', pairKey: '' };
+}
+
+function latestObsByStudent_(studentId) {
+  const targetId = String(studentId || '').trim();
+  if (!targetId) return {};
+  const sh = getOrCreateSheet_(SHEET_SUBMISSIONS, ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
+  const rows = sh.getDataRange().getValues().slice(1);
+  for (let i = rows.length - 1; i >= 0; i--) {
+    if (String(rows[i][1] || '').trim() === targetId) {
+      try { return JSON.parse(rows[i][4] || '{}'); } catch (e) { return {}; }
+    }
+  }
+  return {};
+}
+
+function latestDiffByPairKey_(pairKey) {
+  if (!pairKey) return {};
+  const sh = getOrCreateSheet_(SHEET_DIFFS, ['日時', 'ペアキー', '送信者番号', '担当種', '違いデータ(JSON)']);
+  const rows = sh.getDataRange().getValues().slice(1);
+  const merged = {};
+  for (let i = 0; i < rows.length; i++) {
+    if (String(rows[i][1] || '').trim() === pairKey) {
+      try {
+        const obj = JSON.parse(rows[i][4] || '{}');
+        Object.keys(obj).forEach(k => { merged[k] = obj[k]; });
+      } catch (e) {}
+    }
+  }
+  return merged;
 }
 
 function doGet(e) {
@@ -513,20 +581,15 @@ function doGet(e) {
     const rows = sh.getDataRange().getValues().slice(1);
     const pairs = rows.filter(r => r[0] && r[1]).map(r => ({ aqId: String(r[0]).trim(), teId: String(r[1]).trim() }));
     const sheets = ss.getSheets().map(s => s.getName());
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, pairs, sheets })).setMimeType(ContentService.MimeType.JSON);
+    return jsonOut_({ ok: true, pairs, sheets });
   }
-  if (action === 'getPartnerData') {
-    const targetId = String((e && e.parameter && e.parameter.studentId) || '').trim();
-    const sh = getOrCreateSheet_(SHEET_SUBMISSIONS, ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
-    const rows = sh.getDataRange().getValues().slice(1);
-    let latest = null;
-    for (let i = rows.length - 1; i >= 0; i--) {
-      if (String(rows[i][1]).trim() === targetId) {
-        try { latest = JSON.parse(rows[i][4] || '{}'); } catch (err) { latest = {}; }
-        break;
-      }
-    }
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, studentId: targetId, observations: latest })).setMimeType(ContentService.MimeType.JSON);
+  if (action === 'getPairSync') {
+    const studentId = String((e && e.parameter && e.parameter.studentId) || '').trim();
+    const pairInfo = resolvePair_(studentId);
+    const aqObs = pairInfo.found ? latestObsByStudent_(pairInfo.aqId) : {};
+    const teObs = pairInfo.found ? latestObsByStudent_(pairInfo.teId) : {};
+    const hypotheses = pairInfo.found ? latestDiffByPairKey_(pairInfo.pairKey) : {};
+    return jsonOut_({ ok: true, studentId, pair: pairInfo, observations: { aquatic: aqObs, terrestrial: teObs }, hypotheses });
   }
   if (action === 'getReports') {
     const sh = getOrCreateSheet_(SHEET_REPORTS, ['提出日時', '個人番号', 'ペア番号', 'データ(JSON)']);
@@ -539,9 +602,9 @@ function doGet(e) {
         return { submittedAt: r[0], studentId: String(r[1]), partnerId: String(r[2]), items: [], diffCount: 0 };
       }
     }).reverse();
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, reports })).setMimeType(ContentService.MimeType.JSON);
+    return jsonOut_({ ok: true, reports });
   }
-  return ContentService.createTextOutput(JSON.stringify({ ok: true, action, time: new Date().toISOString() })).setMimeType(ContentService.MimeType.JSON);
+  return jsonOut_({ ok: true, action, time: new Date().toISOString() });
 }
 
 function doPost(e) {
@@ -564,52 +627,84 @@ function doPost(e) {
       const p = payload.pair || {};
       deleteSheetIfExists_(pairSheetName_(p.aqId, p.teId));
     } else if (action === 'submit') {
+      const info = resolvePair_(payload.studentId);
+      const role = info.found ? info.role : (payload.role || 'aquatic');
+      const partnerId = info.found ? info.partnerId : (payload.partnerId || 'ペア未設定');
       const sh = getOrCreateSheet_(SHEET_SUBMISSIONS, ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
-      sh.appendRow([new Date(), payload.studentId || '', payload.partnerId || '', payload.role || '', JSON.stringify(payload.observations || {})]);
-      if (payload.studentId && payload.partnerId && payload.partnerId !== 'ペア未設定') {
-        const aq = payload.role === 'aquatic' ? payload.studentId : payload.partnerId;
-        const te = payload.role === 'aquatic' ? payload.partnerId : payload.studentId;
-        const psh = getOrCreateSheet_(pairSheetName_(aq, te), ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
-        psh.appendRow([new Date(), payload.studentId || '', payload.partnerId || '', payload.role || '', JSON.stringify(payload.observations || {})]);
+      sh.appendRow([new Date(), payload.studentId || '', partnerId, role, JSON.stringify(payload.observations || {})]);
+      if (info.found) {
+        const psh = getOrCreateSheet_(pairSheetName_(info.aqId, info.teId), ['日時', '個人番号', 'ペア番号', '担当種', '観察データ(JSON)']);
+        psh.appendRow([new Date(), payload.studentId || '', partnerId, role, JSON.stringify(payload.observations || {})]);
       }
+    } else if (action === 'submitDiff') {
+      const info = resolvePair_(payload.studentId);
+      const pairKey = info.found ? info.pairKey : String(payload.pairKey || '').trim();
+      const sh = getOrCreateSheet_(SHEET_DIFFS, ['日時', 'ペアキー', '送信者番号', '担当種', '違いデータ(JSON)']);
+      sh.appendRow([new Date(), pairKey, payload.studentId || '', payload.role || '', JSON.stringify(payload.hypotheses || {})]);
     } else if (action === 'submitReport') {
       const sh = getOrCreateSheet_(SHEET_REPORTS, ['提出日時', '個人番号', 'ペア番号', 'データ(JSON)']);
       sh.appendRow([new Date(), payload.studentId || '', payload.partnerId || '', JSON.stringify(payload.reportData || {})]);
     }
-    return ContentService.createTextOutput(JSON.stringify({ ok: true, action })).setMimeType(ContentService.MimeType.JSON);
+    return jsonOut_({ ok: true, action });
   } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({ ok: false, error: String(err) })).setMimeType(ContentService.MimeType.JSON);
+    return jsonOut_({ ok: false, error: String(err) });
   }
 }`;
 
     const appState = {
-      session: { studentId: 'A', partnerId: 'B', role: 'aquatic', pairVer: '' },
+      session: { studentId: '', partnerId: 'ペア未設定', role: 'aquatic', pairKey: '', pairVer: '' },
       observations: { aquatic: {}, terrestrial: {} },
       hypotheses: {}
     };
 
-    const sampleTeacherReports = [
-      {
-        studentId: 'A', partnerId: 'B', submittedAt: '2026-12-23T13:05:00+09:00', diffCount: 3,
-        items: [
-          { partKey: 'star1', partName: '第1触角', fact: 'コツブムシは細長く発達しているが、オカダンゴムシは極めて短く目立たない。', reason: '水中では水に溶けた化学物質（におい）を感じとるために発達したと考えられる。', reasonAfter: '陸上では空気中のにおい物質の拡散や乾燥の影響が異なるため、第2触角の触覚が重視されるようになったのかもしれない。', aqObs: { tags: ['嗅覚に関する', '細長い'] }, teObs: { tags: ['極めて短い'] } },
-          { partKey: 'pleopod1', partName: '第1腹肢', fact: 'コツブムシには縁に細かい毛が並んでいるが、オカダンゴムシには毛がなく白い板状の部分が見えた。', reason: '水中では毛で水をかいて泳いだり水流を作ったりして呼吸を助けるためだと思う。', reasonAfter: '他のペアの観察から、陸生の白い部分（白体）は空気中でのガス交換に適応した構造だと気づいた。', aqObs: { tags: ['呼吸・水流', '毛が多い'] }, teObs: { tags: ['白い板状(白体)'] } },
-          { partKey: 'tri1', partName: '尾肢', fact: 'コツブムシは外側に広がっているのに対し、オカダンゴムシは腹尾節の脇にぴったり収まっていた。', reason: '水中では遊泳時の舵の役割をしていると考えられる。', reasonAfter: '陸上では体を丸めたときに隙間なく守る形に変化している可能性が高い。', aqObs: { tags: ['外側に広がる'] }, teObs: { tags: ['腹尾節に収まる'] } }
-        ]
-      }
-    ];
-
+    const sampleTeacherReports = [];
     let currentComparePart = 'star1';
     let isDiffEditingLocked = false;
     let partnerPollTimer = null;
     let modalContext = { part: 'star1', tempImage: null, tempTags: [], tempTransform: { rotate: 0, flipX: false } };
+
     const GAS_URL_STORAGE_KEY = 'isopod_saved_gas_url_v1';
     const APP_SESSION_KEY = 'isopod_app_session_state_v1';
     const TEACHER_SESSION_KEY = 'isopod_teacher_logged_in_v1';
     const PAIRS_STORAGE_KEY = 'isopod_teacher_pairs_v1';
     const PAIR_VER_STORAGE_KEY = 'isopod_pair_version_v1';
     const PAIR_VERIFIED_KEY = 'isopod_pair_verified_v1';
+    const OBS_CACHE_PREFIX = 'isopod_obs_cache_';
     let activePairVersion = '';
+
+    function hydrateGasSecretTab() {
+      const ta = document.getElementById('teacher-code-gs-textarea');
+      if (ta && !ta.value) ta.value = CODE_GS_TEXT;
+    }
+
+    function toggleGasSecretTab() {
+      hydrateGasSecretTab();
+      const panel = document.getElementById('gas-secret-tab-panel');
+      const btn = document.getElementById('gas-secret-tab-btn');
+      const arrow = document.getElementById('gas-secret-tab-arrow');
+      if (!panel) return;
+      const isOpen = !panel.classList.contains('hidden');
+      panel.classList.toggle('hidden', isOpen);
+      if (btn) btn.setAttribute('aria-expanded', String(!isOpen));
+      if (arrow) arrow.textContent = isOpen ? '開く ▾' : '閉じる ▴';
+    }
+
+    function copyCodeGsText() {
+      hydrateGasSecretTab();
+      const ta = document.getElementById('teacher-code-gs-textarea');
+      const text = (ta && ta.value) || CODE_GS_TEXT;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          showToast('Code.gs をコピーしました！', 'success');
+        }).catch(() => {
+          if (ta) { ta.select(); document.execCommand('copy'); }
+          showToast('Code.gs をコピーしました！', 'success');
+        });
+      } else {
+        if (ta) { ta.select(); document.execCommand('copy'); }
+        showToast('Code.gs をコピーしました！', 'success');
+      }
+    }
 
     function computePairsVersion(pairs) {
       const normalized = (pairs || [])
@@ -625,11 +720,7 @@ function doPost(e) {
     }
 
     function getCurrentPairVersion() {
-      try {
-        const v = localStorage.getItem(PAIR_VER_STORAGE_KEY) || '';
-        if (v) return v;
-      } catch (e) {}
-      return activePairVersion;
+      try { return localStorage.getItem(PAIR_VER_STORAGE_KEY) || activePairVersion; } catch (e) { return activePairVersion; }
     }
 
     function setPairVersion(ver, verified = false) {
@@ -645,6 +736,44 @@ function doPost(e) {
       try { return localStorage.getItem(PAIR_VERIFIED_KEY) === '1'; } catch (e) { return false; }
     }
 
+    function clearAllStudentCaches() {
+      try {
+        localStorage.removeItem(APP_SESSION_KEY);
+        Object.keys(localStorage).forEach((k) => {
+          if (k.startsWith(OBS_CACHE_PREFIX)) localStorage.removeItem(k);
+        });
+      } catch (e) {}
+    }
+
+    function resetStudentLocalState() {
+      stopPartnerPolling();
+      isDiffEditingLocked = false;
+      currentComparePart = 'star1';
+
+      appState.session = { studentId: '', partnerId: 'ペア未設定', role: 'aquatic', pairKey: '', pairVer: '' };
+      appState.observations = { aquatic: {}, terrestrial: {} };
+      appState.hypotheses = {};
+
+      modalContext = { part: 'star1', tempImage: null, tempTags: [], tempTransform: { rotate: 0, flipX: false } };
+
+      const idInput = document.getElementById('setup-my-id');
+      if (idInput) idInput.value = '';
+      const noteInput = document.getElementById('modal-note-input');
+      if (noteInput) noteInput.value = '';
+      const fileInput = document.getElementById('modal-file-input');
+      if (fileInput) fileInput.value = '';
+      const diffInput = document.getElementById('input-diff-fact');
+      if (diffInput) diffInput.value = '';
+
+      updatePartnerWaitingUI(false);
+      document.getElementById('diff-editor-panel')?.classList.add('hidden');
+      document.getElementById('diff-editor-hint')?.classList.remove('hidden');
+      closePartModal();
+      closeSubmitConfirmModal();
+      renderModalPreview();
+      updateProgressUI();
+    }
+
     function applyGasUrlFromQuery() {
       try {
         const params = new URLSearchParams(window.location.search);
@@ -657,9 +786,7 @@ function doPost(e) {
         }
         if (pv) {
           const prevPv = localStorage.getItem(PAIR_VER_STORAGE_KEY) || '';
-          if (prevPv && prevPv !== pv) {
-            localStorage.removeItem(APP_SESSION_KEY);
-          }
+          if (prevPv && prevPv !== pv) clearAllStudentCaches();
           setPairVersion(pv, true);
           const gasNow = gas || localStorage.getItem(GAS_URL_STORAGE_KEY) || '';
           if (gasNow) updateStudentShareUrl(gasNow);
@@ -672,6 +799,10 @@ function doPost(e) {
       try { url = (localStorage.getItem(GAS_URL_STORAGE_KEY) || '').trim(); } catch (e) {}
       const input = document.getElementById('teacher-gas-url');
       if (input && url && !input.value) input.value = url;
+      const hint = document.getElementById('login-gas-hint');
+      if (hint) {
+        hint.textContent = url ? 'GAS連携：有効（ペア表と自動照合します）' : 'GAS未設定：教員用ページからURLを保存するか、配布URLから開いてください。';
+      }
       updateStudentShareUrl(url);
       return url;
     }
@@ -685,8 +816,10 @@ function doPost(e) {
         else localStorage.removeItem(GAS_URL_STORAGE_KEY);
       } catch (e) {}
       updateStudentShareUrl(url);
+      const hint = document.getElementById('login-gas-hint');
+      if (hint) hint.textContent = url ? 'GAS連携：有効（ペア表と自動照合します）' : 'GAS未設定';
       if (status) {
-        status.textContent = url ? '✅ GASのURLを保存しました。次は「ペアの設定」→「ペア確認」へ進んでください。' : 'GASのURLをクリアしました。';
+        status.textContent = url ? '✅ GASのURLを保存しました。' : 'GASのURLをクリアしました。';
         status.className = `text-[11px] ${url ? 'text-emerald-700 font-bold' : 'text-slate-500'}`;
       }
       showToast(url ? 'GASのURLを保存しました' : 'GASのURLをクリアしました', url ? 'success' : 'info');
@@ -710,17 +843,13 @@ function doPost(e) {
     function copyStudentShareUrl() {
       const input = document.getElementById('student-share-url-input');
       if (!input || !input.value) return;
-      const ta = document.createElement('textarea');
-      ta.value = input.value;
-      document.body.appendChild(ta);
-      ta.select();
-      try {
+      navigator.clipboard?.writeText(input.value).then(() => {
+        showToast('生徒配布用URLをコピーしました！', 'success');
+      }).catch(() => {
+        input.select();
         document.execCommand('copy');
         showToast('生徒配布用URLをコピーしました！', 'success');
-      } catch (e) {
-        showToast('コピーに失敗しました', 'error');
-      }
-      ta.remove();
+      });
     }
 
     async function testGasConnection() {
@@ -732,12 +861,12 @@ function doPost(e) {
         status.className = 'text-[11px] text-indigo-700 font-bold';
       }
       try {
-        const res = await fetch(`${gasUrl}?action=ping`);
+        const res = await fetch(`${gasUrl}?action=ping&_t=${Date.now()}`);
         const json = await res.json();
         if (json && json.ok) {
           saveGasUrl();
           if (status) {
-            status.textContent = '✅ 接続テスト成功！次に「ペアの設定」と「ペア確認」を行ってください。';
+            status.textContent = '✅ 接続テスト成功！';
             status.className = 'text-[11px] text-emerald-700 font-bold';
           }
           showToast('GAS接続テストに成功しました！', 'success');
@@ -745,20 +874,33 @@ function doPost(e) {
         }
       } catch (e) {}
       if (status) {
-        status.textContent = '⚠️ 接続できませんでした。URLとデプロイ設定（全員アクセス可）を確認してください。';
+        status.textContent = '⚠️ 接続できませんでした。デプロイ設定（全員アクセス可）を確認してください。';
         status.className = 'text-[11px] text-rose-600 font-bold';
       }
       showToast('GASへの接続に失敗しました', 'error');
     }
 
+    async function postToGas(payload) {
+      const gasUrl = loadGasUrl();
+      if (!gasUrl) return { ok: false, reason: 'no_gas_url' };
+      try {
+        await fetch(gasUrl, {
+          method: 'POST',
+          mode: 'no-cors',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload)
+        });
+        return { ok: true };
+      } catch (e) {
+        return { ok: false, reason: String(e) };
+      }
+    }
+
     async function fetchTeacherReports() {
       const gasUrl = loadGasUrl();
-      if (!gasUrl) {
-        renderTeacherReports();
-        return;
-      }
+      if (!gasUrl) { renderTeacherReports(); return; }
       try {
-        const res = await fetch(`${gasUrl}?action=getReports`);
+        const res = await fetch(`${gasUrl}?action=getReports&_t=${Date.now()}`);
         const json = await res.json();
         if (json && json.ok && Array.isArray(json.reports)) {
           sampleTeacherReports.length = 0;
@@ -784,19 +926,6 @@ function doPost(e) {
         const dot = document.getElementById(`status-${prefix}-${k}`);
         if (dot) dot.setAttribute('fill', obs[k] ? activeColor : '#CBD5E1');
       });
-    }
-
-    function quickTestLogin(id) {
-      const upper = String(id || '').toUpperCase();
-      if (upper === 'A') {
-        appState.session = { studentId: 'A', partnerId: 'B', role: 'aquatic', pairVer: getCurrentPairVersion() };
-      } else {
-        appState.session = { studentId: 'B', partnerId: 'A', role: 'terrestrial', pairVer: getCurrentPairVersion() };
-      }
-      appState.hypotheses = {};
-      enterApp(1);
-      saveAppState();
-      showToast(`テストログイン：${appState.session.studentId}（${appState.session.role === 'aquatic' ? 'コツブムシ' : 'オカダンゴムシ'}担当）`, 'success');
     }
 
     function enterApp(step = 1) {
@@ -833,39 +962,47 @@ function doPost(e) {
     }
 
     function logoutToLogin() {
-      stopPartnerPolling();
-      try { localStorage.removeItem(APP_SESSION_KEY); } catch (e) {}
+      resetStudentLocalState();
+      clearAllStudentCaches();
       document.getElementById('app-shell').classList.add('hidden');
       document.getElementById('login-screen').classList.remove('hidden');
-      showToast('ログアウトしました（GASのURLは維持されています）', 'info');
+      showToast('ログアウトし、写真・観察メモ・考察をまっさらな状態に戻しました', 'info');
     }
 
     function restoreAppState() {
+      resetStudentLocalState();
       try {
         const raw = localStorage.getItem(APP_SESSION_KEY);
         if (!raw) return;
         const saved = JSON.parse(raw);
-        if (saved && saved.loggedIn && saved.session) {
-          const curPv = getCurrentPairVersion();
-          if (curPv && saved.session.pairVer && saved.session.pairVer !== curPv) {
-            localStorage.removeItem(APP_SESSION_KEY);
-            return;
-          }
-          appState.session = saved.session;
-          appState.observations = saved.observations || { aquatic: {}, terrestrial: {} };
-          appState.hypotheses = saved.hypotheses || {};
-          enterApp(saved.activeStep || 1);
+        const s = saved && saved.session;
+        if (!saved || !saved.loggedIn || !s || !s.studentId) {
+          clearAllStudentCaches();
+          return;
         }
-      } catch (e) {}
+        const curPv = getCurrentPairVersion();
+        if (curPv && s.pairVer && s.pairVer !== curPv) {
+          clearAllStudentCaches();
+          return;
+        }
+        if (!s.partnerId || s.partnerId === 'ペア未設定') {
+          clearAllStudentCaches();
+          return;
+        }
+        appState.session = s;
+        appState.observations = saved.observations || { aquatic: {}, terrestrial: {} };
+        appState.hypotheses = saved.hypotheses || {};
+        enterApp(saved.activeStep || 1);
+      } catch (e) {
+        clearAllStudentCaches();
+      }
     }
 
     function loadPairs() {
       try {
         const raw = localStorage.getItem(PAIRS_STORAGE_KEY);
         return raw ? JSON.parse(raw) : [];
-      } catch (e) {
-        return [];
-      }
+      } catch (e) { return []; }
     }
 
     function savePairsLocal(pairs) {
@@ -884,7 +1021,7 @@ function doPost(e) {
       if (!el) return;
       const pairs = loadPairs();
       if (!pairs.length) {
-        el.innerHTML = `<div class="px-4 py-3 text-center text-slate-400 text-[11px]">まだペアが登録されていません。上の入力欄から追加してください。</div>`;
+        el.innerHTML = `<div class="px-4 py-3 text-center text-slate-400 text-[11px]">まだペアが登録されていません。</div>`;
         return;
       }
       el.innerHTML = pairs.map((p, idx) => `
@@ -898,31 +1035,8 @@ function doPost(e) {
         </div>`).join('');
     }
 
-    async function pushPairsToGas(pairs) {
-      const gasUrl = loadGasUrl();
-      if (!gasUrl) return;
-      try {
-        await fetch(gasUrl, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'savePairs', pairs })
-        });
-      } catch (e) {}
-    }
-
-    async function deletePairSheetFromGas(pair) {
-      const gasUrl = loadGasUrl();
-      if (!gasUrl || !pair) return;
-      try {
-        await fetch(gasUrl, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ action: 'deletePairSheet', pair })
-        });
-      } catch (e) {}
-    }
+    async function pushPairsToGas(pairs) { await postToGas({ action: 'savePairs', pairs }); }
+    async function deletePairSheetFromGas(pair) { await postToGas({ action: 'deletePairSheet', pair }); }
 
     async function confirmPairsAndIssueUrl() {
       const gasUrl = loadGasUrl();
@@ -937,14 +1051,11 @@ function doPost(e) {
       try {
         const res = await fetch(`${gasUrl}?action=getPairs&_t=${Date.now()}`);
         const json = await res.json();
-        if (json && json.ok && Array.isArray(json.sheets)) {
-          verifiedSheets = json.sheets;
-        }
+        if (json && json.ok && Array.isArray(json.sheets)) verifiedSheets = json.sheets;
       } catch (e) {}
 
       const expectedNames = pairs.map(p => `ペア_${p.aqId}_${p.teId}`);
       const missing = verifiedSheets.length ? expectedNames.filter(n => !verifiedSheets.includes(n)) : [];
-
       if (missing.length) {
         setPairVerifyStatusText(`⚠️ 未作成シートあり（${missing.join(', ')}）。数秒後に再確認してください。`, false);
         showToast('ペアシートの作成確認が完了していません', 'error');
@@ -962,7 +1073,7 @@ function doPost(e) {
       const gasUrl = loadGasUrl();
       if (!gasUrl) return showToast('先にGAS URLを保存してください', 'error');
       try {
-        const res = await fetch(`${gasUrl}?action=getPairs`);
+        const res = await fetch(`${gasUrl}?action=getPairs&_t=${Date.now()}`);
         const json = await res.json();
         if (json && json.ok && Array.isArray(json.pairs)) {
           savePairsLocal(json.pairs);
@@ -989,7 +1100,7 @@ function doPost(e) {
       document.getElementById('pair-te-input').value = '';
       renderTeacherPairs();
       await pushPairsToGas(pairs);
-      showToast(`ペア（水:${aqId} ⇄ 陸:${teId}）を登録しました。「ペア確認してURL発行」を押してください`, 'success');
+      showToast(`ペア（水:${aqId} ⇄ 陸:${teId}）を登録しました`, 'success');
     }
 
     async function removeTeacherPair(idx) {
@@ -997,7 +1108,6 @@ function doPost(e) {
       const removed = pairs[idx];
       pairs.splice(idx, 1);
       savePairsLocal(pairs);
-      // ペア削除・作り直し時はURL世代を無効化して再ログインを強制
       setPairVersion(pairs.length ? computePairsVersion(pairs) : '', false);
       updateStudentShareUrl(loadGasUrl());
       setPairVerifyStatusText('ペアが変更されました。作り直した場合は「ペア確認してURL発行」で新URLを発行してください。', false);
@@ -1007,75 +1117,87 @@ function doPost(e) {
       showToast('ペア設定と対応シートの削除を送信しました', 'info');
     }
 
-    async function fetchPartnerObservations() {
-      const partnerId = appState.session.partnerId;
+    async function syncPairDataFromGas(showFeedback = false) {
+      const studentId = String(appState.session.studentId || '').trim();
       const partnerRole = appState.session.role === 'aquatic' ? 'terrestrial' : 'aquatic';
       const gasUrl = loadGasUrl();
 
-      // GAS未接続時・ペア未設定時はローカルの相手データ有無のみで判定
-      if (!gasUrl || !partnerId || partnerId === 'ペア未設定') {
-        const localHasData = Object.keys(appState.observations[partnerRole] || {}).length > 0;
-        updatePartnerWaitingUI(!localHasData && partnerId !== 'ペア未設定');
-        return localHasData;
+      if (!appState.session.partnerId || appState.session.partnerId === 'ペア未設定' || !appState.session.pairKey) {
+        updatePartnerWaitingUI(false);
+        return false;
+      }
+      if (!gasUrl || !studentId) {
+        const localHasPartner = Object.keys(appState.observations[partnerRole] || {}).length > 0;
+        updatePartnerWaitingUI(!localHasPartner);
+        return localHasPartner;
       }
 
       try {
-        const res = await fetch(`${gasUrl}?action=getPartnerData&studentId=${encodeURIComponent(partnerId)}&_t=${Date.now()}`);
+        const res = await fetch(`${gasUrl}?action=getPairSync&studentId=${encodeURIComponent(studentId)}&_t=${Date.now()}`);
         const json = await res.json();
-        const obs = json && json.ok && json.observations ? json.observations : null;
-        if (obs && Object.keys(obs).length > 0) {
-          appState.observations[partnerRole] = obs;
+        if (json && json.ok) {
+          if (json.pair && json.pair.found) {
+            appState.session.role = json.pair.role;
+            appState.session.partnerId = json.pair.partnerId;
+            appState.session.pairKey = json.pair.pairKey;
+          }
+          const serverObs = json.observations || {};
+          const myRole = appState.session.role || 'aquatic';
+          if (serverObs.aquatic && Object.keys(serverObs.aquatic).length) {
+            appState.observations.aquatic = myRole === 'aquatic'
+              ? { ...serverObs.aquatic, ...appState.observations.aquatic }
+              : serverObs.aquatic;
+          }
+          if (serverObs.terrestrial && Object.keys(serverObs.terrestrial).length) {
+            appState.observations.terrestrial = myRole === 'terrestrial'
+              ? { ...serverObs.terrestrial, ...appState.observations.terrestrial }
+              : serverObs.terrestrial;
+          }
+          if (json.hypotheses && Object.keys(json.hypotheses).length) {
+            appState.hypotheses = { ...json.hypotheses, ...appState.hypotheses };
+          }
           saveAppState();
-          updatePartnerWaitingUI(false);
-          return true;
+          const hasPartner = Object.keys(appState.observations[partnerRole] || {}).length > 0;
+          updatePartnerWaitingUI(!hasPartner);
+          if (showFeedback) showToast('GASとペアデータを同期しました', 'success');
+          return hasPartner;
         }
       } catch (e) {}
 
-      // 相手のデータがまだ届いていない場合は待機バナーを表示
-      updatePartnerWaitingUI(true);
-      return false;
+      const localHasPartner = Object.keys(appState.observations[partnerRole] || {}).length > 0;
+      updatePartnerWaitingUI(!localHasPartner);
+      if (showFeedback) showToast('GASからの同期に失敗しました', 'error');
+      return localHasPartner;
+    }
+
+    async function manualSyncPairNow() {
+      await syncPairDataFromGas(true);
+      renderCompareBoard();
     }
 
     function updatePartnerWaitingUI(isWaiting) {
-      const banner = document.getElementById('partner-waiting-banner');
-      if (!banner) return;
-      banner.classList.toggle('hidden', !isWaiting);
+      document.getElementById('partner-waiting-banner')?.classList.toggle('hidden', !isWaiting);
     }
 
     function stopPartnerPolling() {
-      if (partnerPollTimer) {
-        clearInterval(partnerPollTimer);
-        partnerPollTimer = null;
-      }
+      if (partnerPollTimer) { clearInterval(partnerPollTimer); partnerPollTimer = null; }
     }
 
     function startPartnerPolling() {
       stopPartnerPolling();
-      const partnerRole = appState.session.role === 'aquatic' ? 'terrestrial' : 'aquatic';
-      const alreadyHasPartner = Object.keys(appState.observations[partnerRole] || {}).length > 0;
-
-      // まだ相手データがない場合は即座にバナーを表示して待機状態にする
-      if (!alreadyHasPartner && appState.session.partnerId !== 'ペア未設定') {
-        updatePartnerWaitingUI(true);
-      }
-
-      // 初回問い合わせを実行
-      fetchPartnerObservations().then((ready) => {
-        if (!document.getElementById('section-step-2').classList.contains('hidden')) {
-          renderCompareBoard();
-        }
-        // まだ届いていない場合は、3秒ごとに必ず再問い合わせ
-        if (!ready) {
+      syncPairDataFromGas(false).then((ready) => {
+        if (!document.getElementById('section-step-2').classList.contains('hidden')) renderCompareBoard();
+        if (!ready && appState.session.partnerId !== 'ペア未設定') {
           partnerPollTimer = setInterval(async () => {
             if (document.getElementById('section-step-2').classList.contains('hidden')) {
               stopPartnerPolling();
               return;
             }
-            const ok = await fetchPartnerObservations();
+            const ok = await syncPairDataFromGas(false);
             renderCompareBoard();
             if (ok) {
               stopPartnerPolling();
-              showToast('ペアの画像・観察記録が届きました！', 'success');
+              showToast('ペアの観察記録・違いデータが同期されました！', 'success');
             }
           }, 3000);
         }
@@ -1084,6 +1206,7 @@ function doPost(e) {
 
     function saveAppState() {
       try {
+        if (!appState.session.studentId || !appState.session.partnerId || appState.session.partnerId === 'ペア未設定') return;
         let activeStep = 1;
         [1, 2, 3, 4].forEach(n => {
           const el = document.getElementById(`section-step-${n}`);
@@ -1113,10 +1236,7 @@ function doPost(e) {
           t.className = 'flex-1 py-2 px-3 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 text-center';
         }
       });
-      if (step === 2) {
-        renderCompareBoard();
-        startPartnerPolling();
-      }
+      if (step === 2) { renderCompareBoard(); startPartnerPolling(); }
       if (step === 3) renderStep3Board();
       if (step === 4) renderStep4Board();
       saveAppState();
@@ -1127,25 +1247,14 @@ function doPost(e) {
       const role = appState.session.role;
       const obs = appState.observations[role] || {};
       const count = Object.keys(obs).length;
-      const gasUrl = loadGasUrl();
-
-      if (gasUrl) {
-        fetch(gasUrl, {
-          method: 'POST',
-          mode: 'no-cors',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            action: 'submit',
-            studentId: appState.session.studentId,
-            partnerId: appState.session.partnerId,
-            role,
-            observations: obs
-          })
-        }).catch(() => {});
-        showToast(`観察記録（${count}部位）を送信しました！STEP 2へ進みます`, 'success');
-      } else {
-        showToast(`観察記録（${count}部位）を共有しました！STEP 2へ進みます`, 'success');
-      }
+      const res = await postToGas({
+        action: 'submit',
+        studentId: appState.session.studentId,
+        partnerId: appState.session.partnerId,
+        role,
+        observations: obs
+      });
+      showToast(res.ok ? `観察記録（${count}部位）をGASへ送信しました！` : `観察記録（${count}部位）を共有しました（GAS未連携）`, 'success');
       setActiveStep(2);
     }
 
@@ -1164,10 +1273,6 @@ function doPost(e) {
         g.classList.toggle('has-diff', Boolean(h && h.hasDiff === true));
       });
 
-      const myRole = appState.session.role === 'terrestrial' ? 'terrestrial' : 'aquatic';
-      const partnerRole = myRole === 'aquatic' ? 'terrestrial' : 'aquatic';
-      const aq = myRole === 'aquatic' ? appState.observations.aquatic[currentComparePart] : appState.observations.terrestrial[partnerRole] ? null : appState.observations.aquatic[currentComparePart];
-      const te = myRole === 'terrestrial' ? appState.observations.terrestrial[currentComparePart] : appState.observations.aquatic[partnerRole] ? null : appState.observations.terrestrial[currentComparePart];
       const aqObs = appState.observations.aquatic[currentComparePart];
       const teObs = appState.observations.terrestrial[currentComparePart];
 
@@ -1183,8 +1288,6 @@ function doPost(e) {
       document.getElementById('compare-terrestrial-tags').innerHTML = ((teObs && teObs.tags) || []).map(t => `<span class="px-2 py-0.5 rounded-full text-[10px] font-medium bg-amber-100 text-amber-800">${t}</span>`).join('');
       document.getElementById('compare-terrestrial-note').textContent = (teObs && teObs.note) || 'メモなし';
 
-      void aq;
-      void te;
       requestAnimationFrame(() => updateCompareConnectorLines(currentComparePart));
     }
 
@@ -1195,6 +1298,18 @@ function doPost(e) {
       document.getElementById('diff-editor-hint').classList.add('hidden');
       document.getElementById('diff-editor-panel').classList.remove('hidden');
     }
+
+    async function syncDiffToGas() {
+      await postToGas({
+        action: 'submitDiff',
+        studentId: appState.session.studentId,
+        partnerId: appState.session.partnerId,
+        pairKey: appState.session.pairKey || '',
+        role: appState.session.role,
+        hypotheses: appState.hypotheses
+      });
+    }
+
     function setPartHasDiff(hasDiff) {
       if (!appState.hypotheses[currentComparePart]) appState.hypotheses[currentComparePart] = { fact: '', hasDiff: null, reason: '', reasonAfter: '' };
       appState.hypotheses[currentComparePart].hasDiff = hasDiff;
@@ -1203,20 +1318,26 @@ function doPost(e) {
         const h = appState.hypotheses[g.getAttribute('data-part')];
         g.classList.toggle('has-diff', Boolean(h && h.hasDiff === true));
       });
+      saveAppState();
+      syncDiffToGas();
     }
+
     function updateDiffButtonsUI(hasDiff) {
       document.getElementById('btn-diff-yes').className = hasDiff === true ? 'px-3.5 py-1 rounded-lg text-xs font-bold bg-rose-600 text-white' : 'px-3.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-rose-50 hover:text-rose-700';
       document.getElementById('btn-diff-no').className = hasDiff === false ? 'px-3.5 py-1 rounded-lg text-xs font-bold bg-slate-700 text-white' : 'px-3.5 py-1 rounded-lg text-xs font-bold text-slate-600 hover:bg-slate-100';
     }
-    function commitDiffEdit() {
+
+    async function commitDiffEdit() {
       if (!appState.hypotheses[currentComparePart]) appState.hypotheses[currentComparePart] = { fact: '', hasDiff: null, reason: '', reasonAfter: '' };
       appState.hypotheses[currentComparePart].fact = document.getElementById('input-diff-fact').value;
       isDiffEditingLocked = false;
       document.getElementById('diff-editor-panel').classList.add('hidden');
       document.getElementById('diff-editor-hint').classList.remove('hidden');
       saveAppState();
-      showToast(`${PARTS_META[currentComparePart].name}の違いを登録しました`, 'success');
+      await syncDiffToGas();
+      showToast(`${PARTS_META[currentComparePart].name}の違いを登録してペアと共有しました`, 'success');
     }
+
     function cancelDiffEdit() {
       isDiffEditingLocked = false;
       document.getElementById('diff-editor-panel').classList.add('hidden');
@@ -1258,7 +1379,6 @@ function doPost(e) {
     function buildCalloutReportHTML(prefix, items, editable) {
       const leftItems = items.filter((_, i) => i % 2 === 0);
       const rightItems = items.filter((_, i) => i % 2 === 1);
-
       const cardHTML = (it) => {
         const aqText = it.aqObs ? ((it.aqObs.tags || []).join('・') || it.aqObs.note || '観察記録あり') : '未登録';
         const teText = it.teObs ? ((it.teObs.tags || []).join('・') || it.teObs.note || '観察記録あり') : '未登録';
@@ -1291,7 +1411,6 @@ function doPost(e) {
             </div>`}
         </div>`;
       };
-
       const renderMergedSvgInner = () => `
         <text x="145" y="22" text-anchor="middle" fill="#0284C7" font-size="11" font-weight="bold">コツブムシ（反転）</text>
         <text x="315" y="22" text-anchor="middle" fill="#B45309" font-size="11" font-weight="bold">オカダンゴムシ</text>
@@ -1299,23 +1418,16 @@ function doPost(e) {
         ${buildMergedHalf('right', false)}
         <line x1="230" y1="28" x2="230" y2="500" stroke="#0F172A" stroke-width="2.6" />
       `;
-
       return `
         <div id="${prefix}-callout-container" class="relative grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
           <svg id="${prefix}-callout-svg" class="hidden lg:block absolute inset-0 w-full h-full pointer-events-none z-10 overflow-visible" aria-hidden="true"></svg>
-          <div class="lg:col-span-4 space-y-3 z-20">
-            ${leftItems.map(cardHTML).join('')}
-          </div>
+          <div class="lg:col-span-4 space-y-3 z-20">${leftItems.map(cardHTML).join('')}</div>
           <div class="lg:col-span-4 bg-slate-50/80 rounded-2xl border border-slate-200 p-2 flex flex-col items-center z-20">
             <div class="text-[10px] font-bold text-slate-600 mb-1">左：コツブムシ（反転） ｜ 右：ダンゴムシ</div>
-            <svg id="${prefix}-merged-svg" viewBox="0 0 460 510" class="w-full max-w-[280px] h-auto select-none">
-              ${renderMergedSvgInner()}
-            </svg>
+            <svg id="${prefix}-merged-svg" viewBox="0 0 460 510" class="w-full max-w-[280px] h-auto select-none">${renderMergedSvgInner()}</svg>
             <div class="text-[10px] font-bold text-rose-700 mt-1">● 赤色の部位：違いがある付属肢</div>
           </div>
-          <div class="lg:col-span-4 space-y-3 z-20">
-            ${rightItems.map(cardHTML).join('')}
-          </div>
+          <div class="lg:col-span-4 space-y-3 z-20">${rightItems.map(cardHTML).join('')}</div>
         </div>
       `;
     }
@@ -1328,32 +1440,17 @@ function doPost(e) {
           <div class="font-bold text-slate-900">個人番号：${appState.session.studentId} ⇄ ペア：${appState.session.partnerId}</div>
           <span class="px-2.5 py-0.5 rounded-full bg-rose-50 text-rose-700 border border-rose-200 font-bold text-[11px]">違いあり：${items.length}部位</span>
         </div>`;
-
       if (!items.length) {
         body.innerHTML = headerInfo + `<div class="p-6 text-center bg-white rounded-xl border border-dashed border-slate-300 text-slate-500">「違いがある」と登録された付属肢がまだありません。</div>`;
       } else {
-        const cards = items.map(it => {
-          const aqImg = it.aqObs && it.aqObs.image
-            ? `<img src="${it.aqObs.image}" style="${getTransformCSS(it.aqObs.transform)}" class="h-20 w-full object-contain bg-white rounded border border-sky-100">`
-            : `<div class="h-14 flex items-center justify-center bg-white rounded border border-sky-100 text-[10px] text-slate-500">${(it.aqObs && (it.aqObs.tags || []).join('・')) || (it.aqObs && it.aqObs.note) || 'メモなし'}</div>`;
-          const teImg = it.teObs && it.teObs.image
-            ? `<img src="${it.teObs.image}" style="${getTransformCSS(it.teObs.transform)}" class="h-20 w-full object-contain bg-white rounded border border-amber-100">`
-            : `<div class="h-14 flex items-center justify-center bg-white rounded border border-amber-100 text-[10px] text-slate-500">${(it.teObs && (it.teObs.tags || []).join('・')) || (it.teObs && it.teObs.note) || 'メモなし'}</div>`;
-          return `
-            <div class="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
-              <div class="font-bold text-slate-900 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>${it.partName}</div>
-              <div class="grid grid-cols-2 gap-2">
-                <div><div class="text-[10px] font-bold text-sky-700 mb-0.5">コツブムシ（水）</div>${aqImg}</div>
-                <div><div class="text-[10px] font-bold text-amber-700 mb-0.5">ダンゴムシ（陸）</div>${teImg}</div>
-              </div>
-              <div class="bg-slate-50 rounded-lg p-2 border border-slate-200 text-[11px]"><strong>違い：</strong>${it.fact || '未入力'}</div>
-              <div class="bg-indigo-50/50 rounded-lg p-2 border border-indigo-100 text-[11px]"><strong>① 最初の考察：</strong>${it.reason || '未入力'}</div>
-              <div class="bg-emerald-50/60 rounded-lg p-2 border border-emerald-200 text-[11px]"><strong>② 協議後の考察：</strong>${it.reasonAfter || '未入力'}</div>
-            </div>`;
-        }).join('');
-        body.innerHTML = headerInfo + `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${cards}</div>`;
+        body.innerHTML = headerInfo + `<div class="grid grid-cols-1 md:grid-cols-2 gap-3">${items.map(it => `
+          <div class="bg-white rounded-xl border border-slate-200 p-3 space-y-2">
+            <div class="font-bold text-slate-900 flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-rose-500"></span>${it.partName}</div>
+            <div class="bg-slate-50 rounded-lg p-2 border border-slate-200 text-[11px]"><strong>違い：</strong>${it.fact || '未入力'}</div>
+            <div class="bg-indigo-50/50 rounded-lg p-2 border border-indigo-100 text-[11px]"><strong>① 最初の考察：</strong>${it.reason || '未入力'}</div>
+            <div class="bg-emerald-50/60 rounded-lg p-2 border border-emerald-200 text-[11px]"><strong>② 協議後の考察：</strong>${it.reasonAfter || '未入力'}</div>
+          </div>`).join('')}</div>`;
       }
-
       document.getElementById('submit-confirm-modal').classList.remove('hidden');
       document.getElementById('submit-confirm-modal').classList.add('flex');
     }
@@ -1363,10 +1460,7 @@ function doPost(e) {
       document.getElementById('submit-confirm-modal').classList.remove('flex');
     }
 
-    function confirmAndSubmitReport() {
-      closeSubmitConfirmModal();
-      submitFinalReport();
-    }
+    function confirmAndSubmitReport() { closeSubmitConfirmModal(); submitFinalReport(); }
 
     async function submitFinalReport() {
       const items = getDiffItems();
@@ -1379,27 +1473,14 @@ function doPost(e) {
         items
       });
       renderTeacherReports();
-
-      const gasUrl = loadGasUrl();
-      if (gasUrl) {
-        try {
-          await fetch(gasUrl, {
-            method: 'POST',
-            mode: 'no-cors',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              action: 'submitReport',
-              date: now.toISOString().slice(0, 10),
-              studentId: appState.session.studentId,
-              partnerId: appState.session.partnerId,
-              role: appState.session.role,
-              reportData: { items }
-            })
-          });
-        } catch (e) {}
-      }
-
-      // 教員へ提出と同時に、生徒のPCへレポートをPNG画像として自動保存
+      await postToGas({
+        action: 'submitReport',
+        date: now.toISOString().slice(0, 10),
+        studentId: appState.session.studentId,
+        partnerId: appState.session.partnerId,
+        role: appState.session.role,
+        reportData: { items }
+      });
       downloadReportAsPng(items, now);
       showToast('教員に提出し、PCにPNG画像を自動保存しました！', 'success');
     }
@@ -1453,6 +1534,7 @@ function doPost(e) {
         g.classList.toggle('has-diff', keySet.has(g.getAttribute('data-part')));
       });
     }
+
     function openTeacherReportModal(idx) {
       const r = sampleTeacherReports[idx];
       if (!r) return;
@@ -1647,7 +1729,6 @@ function doPost(e) {
       const aqSvg = document.getElementById('svg-aquatic');
       const teSvg = document.getElementById('svg-terrestrial');
       const mergedSvg = document.getElementById('svg-compare-merged');
-      const codePreview = document.getElementById('code-gs-preview');
       if (aqSvg) aqSvg.innerHTML = buildSingleSpeciesSvg('aquatic');
       if (teSvg) teSvg.innerHTML = buildSingleSpeciesSvg('terrestrial');
       if (mergedSvg) {
@@ -1659,20 +1740,17 @@ function doPost(e) {
           <line x1="230" y1="28" x2="230" y2="500" stroke="#0F172A" stroke-width="2.6" />
         `;
       }
-      if (codePreview) codePreview.textContent = CODE_GS_TEXT;
     }
 
     let scrollRafId = null;
     window.addEventListener('scroll', () => {
       if (scrollRafId) return;
-      scrollRafId = requestAnimationFrame(() => {
-        redrawActiveCallouts();
-        scrollRafId = null;
-      });
+      scrollRafId = requestAnimationFrame(() => { redrawActiveCallouts(); scrollRafId = null; });
     }, { passive: true });
 
     window.addEventListener('DOMContentLoaded', () => {
       initSvgs();
+      hydrateGasSecretTab();
       applyGasUrlFromQuery();
       loadGasUrl();
       restoreAppState();
@@ -1693,23 +1771,11 @@ function doPost(e) {
           });
         }, { passive: true });
       }
-      setInterval(() => {
-        if (!document.getElementById('app-shell').classList.contains('hidden')) {
-          updateProgressUI();
-          if (!document.getElementById('section-step-2').classList.contains('hidden')) renderCompareBoard();
-        }
-      }, 30000);
     });
-
-    // =========================================================================
-    // 補完：ログイン・教員認証・部位観察モーダル・PNG出力・ツールチップ
-    // =========================================================================
 
     function getTransformCSS(t) {
       if (!t) return '';
-      const rot = t.rotate || 0;
-      const sx = t.flipX ? -1 : 1;
-      return `transform: rotate(${rot}deg) scaleX(${sx});`;
+      return `transform: rotate(${t.rotate || 0}deg) scaleX(${t.flipX ? -1 : 1});`;
     }
 
     async function loginByStudentId() {
@@ -1717,13 +1783,9 @@ function doPost(e) {
       const id = ((input && input.value) || '').trim();
       if (!id) return showToast('個人番号を入力してください', 'error');
 
-      const upper = id.toUpperCase();
-      if (upper === 'A' || upper === 'B') {
-        quickTestLogin(upper);
-        return;
-      }
+      resetStudentLocalState();
+      clearAllStudentCaches();
 
-      // GASにペア設定がある場合は最新を取得
       const gasUrl = loadGasUrl();
       let pairs = loadPairs();
       if (gasUrl) {
@@ -1741,17 +1803,16 @@ function doPost(e) {
       const teMatch = pairs.find(p => String(p.teId).trim() === id);
 
       if (aqMatch) {
-        appState.session = { studentId: id, partnerId: String(aqMatch.teId).trim(), role: 'aquatic', pairVer: getCurrentPairVersion() };
+        appState.session = { studentId: id, partnerId: String(aqMatch.teId).trim(), role: 'aquatic', pairKey: `${aqMatch.aqId}_${aqMatch.teId}`, pairVer: getCurrentPairVersion() };
       } else if (teMatch) {
-        appState.session = { studentId: id, partnerId: String(teMatch.aqId).trim(), role: 'terrestrial', pairVer: getCurrentPairVersion() };
+        appState.session = { studentId: id, partnerId: String(teMatch.aqId).trim(), role: 'terrestrial', pairKey: `${aqMatch.aqId}_${teMatch.teId}`, pairVer: getCurrentPairVersion() };
       } else {
-        // 未登録番号でもログイン可能（ペア未設定）
-        appState.session = { studentId: id, partnerId: 'ペア未設定', role: 'aquatic', pairVer: getCurrentPairVersion() };
-        showToast('ペア設定に未登録の番号です（教員ページで割り当てを確認してください）', 'info');
+        appState.session = { studentId: id, partnerId: 'ペア未設定', role: 'aquatic', pairKey: '', pairVer: getCurrentPairVersion() };
+        showToast('ペア表に未登録の番号です（まっさらな状態で開始します）', 'info');
       }
 
-      appState.hypotheses = {};
       enterApp(1);
+      await syncPairDataFromGas(false);
       saveAppState();
       if (aqMatch || teMatch) {
         showToast(`ログイン：${id}（${appState.session.role === 'aquatic' ? 'コツブムシ' : 'オカダンゴムシ'}担当 ⇄ ペア：${appState.session.partnerId}）`, 'success');
@@ -1761,10 +1822,7 @@ function doPost(e) {
     function openTeacherPasswordModal() {
       let loggedIn = false;
       try { loggedIn = sessionStorage.getItem(TEACHER_SESSION_KEY) === '1'; } catch (e) {}
-      if (loggedIn) {
-        openTeacherModal();
-        return;
-      }
+      if (loggedIn) { openTeacherModal(); return; }
       const input = document.getElementById('teacher-pw-input');
       if (input) input.value = '';
       const modal = document.getElementById('teacher-pw-modal');
@@ -1782,9 +1840,7 @@ function doPost(e) {
     function verifyTeacherPassword() {
       const input = document.getElementById('teacher-pw-input');
       const pw = ((input && input.value) || '').trim();
-      if (pw !== getTodayPassword()) {
-        return showToast('パスワードが違います（ヒント：本日の日付8桁）', 'error');
-      }
+      if (pw !== getTodayPassword()) return showToast('パスワードが違います（ヒント：本日の日付8桁）', 'error');
       try { sessionStorage.setItem(TEACHER_SESSION_KEY, '1'); } catch (e) {}
       closeTeacherPasswordModal();
       openTeacherModal();
@@ -1792,6 +1848,7 @@ function doPost(e) {
     }
 
     function openTeacherModal() {
+      hydrateGasSecretTab();
       loadGasUrl();
       renderTeacherPairs();
       renderTeacherReports();
@@ -1840,10 +1897,7 @@ function doPost(e) {
       const tip = document.getElementById('hover-tooltip');
       const title = document.getElementById('tooltip-title');
       if (title) title.textContent = meta.name;
-      if (tip) {
-        tip.classList.remove('hidden');
-        moveTooltip(ev);
-      }
+      if (tip) { tip.classList.remove('hidden'); moveTooltip(ev); }
     }
 
     function moveTooltip(ev) {
@@ -1864,14 +1918,12 @@ function doPost(e) {
       const role = appState.session.role || 'aquatic';
       const isAq = role === 'aquatic';
       const existing = (appState.observations[role] && appState.observations[role][partKey]) || {};
-
       modalContext = {
         part: partKey,
         tempImage: existing.image || null,
         tempTags: Array.isArray(existing.tags) ? [...existing.tags] : [],
         tempTransform: existing.transform ? { ...existing.transform } : { rotate: 0, flipX: false }
       };
-
       const header = document.getElementById('modal-header-bg');
       const badge = document.getElementById('modal-role-badge');
       if (header) header.className = `px-5 py-3.5 border-b flex items-center justify-between ${isAq ? 'bg-sky-50 border-sky-200' : 'bg-amber-50 border-amber-200'}`;
@@ -1883,10 +1935,8 @@ function doPost(e) {
       document.getElementById('modal-part-guide').textContent = meta.guide;
       document.getElementById('modal-note-input').value = existing.note || '';
       document.getElementById('modal-file-input').value = '';
-
       renderModalPreview();
       renderModalTags(meta.tags || []);
-
       const modal = document.getElementById('part-modal');
       modal.classList.remove('hidden');
       modal.classList.add('flex');
@@ -1901,29 +1951,16 @@ function doPost(e) {
     function renderModalPreview() {
       const wrap = document.getElementById('modal-preview-wrapper');
       if (!wrap) return;
-      if (modalContext.tempImage) {
-        wrap.innerHTML = `<img src="${modalContext.tempImage}" style="${getTransformCSS(modalContext.tempTransform)}" class="max-h-full max-w-full object-contain">`;
-      } else {
-        wrap.innerHTML = `<span class="text-slate-400">まだ画像が選択されていません（ここにドラッグ＆ドロップ可）</span>`;
-      }
+      wrap.innerHTML = modalContext.tempImage
+        ? `<img src="${modalContext.tempImage}" style="${getTransformCSS(modalContext.tempTransform)}" class="max-h-full max-w-full object-contain">`
+        : `<span class="text-slate-400">まだ画像が選択されていません（ここにドラッグ＆ドロップ可）</span>`;
     }
 
-    function handleModalDragOver(ev) {
-      ev.preventDefault();
-      const wrap = document.getElementById('modal-preview-wrapper');
-      if (wrap) wrap.classList.add('border-sky-500', 'bg-sky-50');
-    }
-
-    function handleModalDragLeave(ev) {
-      ev.preventDefault();
-      const wrap = document.getElementById('modal-preview-wrapper');
-      if (wrap) wrap.classList.remove('border-sky-500', 'bg-sky-50');
-    }
-
+    function handleModalDragOver(ev) { ev.preventDefault(); document.getElementById('modal-preview-wrapper')?.classList.add('border-sky-500', 'bg-sky-50'); }
+    function handleModalDragLeave(ev) { ev.preventDefault(); document.getElementById('modal-preview-wrapper')?.classList.remove('border-sky-500', 'bg-sky-50'); }
     function handleModalDrop(ev) {
       ev.preventDefault();
-      const wrap = document.getElementById('modal-preview-wrapper');
-      if (wrap) wrap.classList.remove('border-sky-500', 'bg-sky-50');
+      document.getElementById('modal-preview-wrapper')?.classList.remove('border-sky-500', 'bg-sky-50');
       const file = ev.dataTransfer && ev.dataTransfer.files && ev.dataTransfer.files[0];
       if (!file || !file.type.startsWith('image/')) return showToast('画像ファイルをドロップしてください', 'error');
       loadImageFileToModal(file);
@@ -1934,10 +1971,7 @@ function doPost(e) {
       if (!box) return;
       box.innerHTML = tags.map(t => {
         const active = modalContext.tempTags.includes(t);
-        const cls = active
-          ? 'bg-slate-900 text-white border-slate-900'
-          : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100';
-        return `<button type="button" onclick="toggleModalTag('${t.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-full border text-[11px] font-medium transition ${cls}">${t}</button>`;
+        return `<button type="button" onclick="toggleModalTag('${t.replace(/'/g, "\\'")}')" class="px-2.5 py-1 rounded-full border text-[11px] font-medium transition ${active ? 'bg-slate-900 text-white border-slate-900' : 'bg-white text-slate-700 border-slate-300 hover:bg-slate-100'}">${t}</button>`;
       }).join('');
     }
 
@@ -1945,8 +1979,7 @@ function doPost(e) {
       const idx = modalContext.tempTags.indexOf(tag);
       if (idx >= 0) modalContext.tempTags.splice(idx, 1);
       else modalContext.tempTags.push(tag);
-      const meta = PARTS_META[modalContext.part];
-      renderModalTags((meta && meta.tags) || []);
+      renderModalTags((PARTS_META[modalContext.part] && PARTS_META[modalContext.part].tags) || []);
     }
 
     function loadImageFileToModal(file) {
@@ -1969,12 +2002,7 @@ function doPost(e) {
       reader.readAsDataURL(file);
     }
 
-    function handleImageUpload(ev) {
-      const file = ev.target && ev.target.files && ev.target.files[0];
-      if (!file) return;
-      loadImageFileToModal(file);
-    }
-
+    function handleImageUpload(ev) { const f = ev.target?.files?.[0]; if (f) loadImageFileToModal(f); }
     function transformModalImage(op) {
       if (!modalContext.tempImage) return;
       if (op === 'rotL') modalContext.tempTransform.rotate = (modalContext.tempTransform.rotate - 90) % 360;
@@ -1982,7 +2010,6 @@ function doPost(e) {
       if (op === 'flip') modalContext.tempTransform.flipX = !modalContext.tempTransform.flipX;
       renderModalPreview();
     }
-
     function clearModalImage() {
       modalContext.tempImage = null;
       modalContext.tempTransform = { rotate: 0, flipX: false };
@@ -1993,12 +2020,11 @@ function doPost(e) {
     function savePartData() {
       const role = appState.session.role || 'aquatic';
       if (!appState.observations[role]) appState.observations[role] = {};
-      const note = document.getElementById('modal-note-input').value || '';
       appState.observations[role][modalContext.part] = {
         image: modalContext.tempImage,
         tags: [...modalContext.tempTags],
         transform: { ...modalContext.tempTransform },
-        note
+        note: document.getElementById('modal-note-input').value || ''
       };
       saveAppState();
       updateProgressUI();
@@ -2011,54 +2037,22 @@ function doPost(e) {
         const list = items || getDiffItems();
         const dt = nowDate || new Date();
         const canvas = document.createElement('canvas');
-        const W = 1200;
-        const rowH = 145;
-        const H = Math.max(520, 170 + list.length * rowH + 60);
+        const W = 1200, rowH = 145;
         canvas.width = W;
-        canvas.height = H;
+        canvas.height = Math.max(520, 170 + list.length * rowH + 60);
         const ctx = canvas.getContext('2d');
-
-        ctx.fillStyle = '#F8F9FA';
-        ctx.fillRect(0, 0, W, H);
-
-        ctx.fillStyle = '#0F172A';
-        ctx.fillRect(0, 0, W, 100);
-        ctx.fillStyle = '#38BDF8';
-        ctx.font = 'bold 16px "Noto Sans JP", sans-serif';
-        ctx.fillText('等脚類 水陸比較マトリクス＆仮説検証ボード 提出レポート', 40, 38);
-        ctx.fillStyle = '#FFFFFF';
-        ctx.font = 'bold 24px "Noto Sans JP", sans-serif';
-        ctx.fillText(`個人番号：${appState.session.studentId}  ⇄  ペア：${appState.session.partnerId}`, 40, 76);
-        ctx.textAlign = 'right';
-        ctx.font = '15px "Noto Sans JP", sans-serif';
-        ctx.fillStyle = '#CBD5E1';
-        ctx.fillText(`提出日時：${dt.toLocaleString('ja-JP')} ｜ 違いあり：${list.length}部位`, W - 40, 74);
-        ctx.textAlign = 'left';
-
+        ctx.fillStyle = '#F8F9FA'; ctx.fillRect(0, 0, W, canvas.height);
+        ctx.fillStyle = '#0F172A'; ctx.fillRect(0, 0, W, 100);
+        ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 24px "Noto Sans JP", sans-serif';
+        ctx.fillText(`個人番号：${appState.session.studentId}  ⇄  ペア：${appState.session.partnerId}`, 40, 62);
         list.forEach((it, i) => {
           const y = 130 + i * rowH;
-          ctx.fillStyle = '#FFFFFF';
-          ctx.strokeStyle = '#E2E8F0';
-          ctx.lineWidth = 2;
-          ctx.fillRect(40, y, W - 80, rowH - 16);
-          ctx.strokeRect(40, y, W - 80, rowH - 16);
-
-          ctx.fillStyle = '#DC2626';
-          ctx.fillRect(40, y, 8, rowH - 16);
-
-          ctx.fillStyle = '#0F172A';
-          ctx.font = 'bold 18px "Noto Sans JP", sans-serif';
+          ctx.fillStyle = '#FFFFFF'; ctx.fillRect(40, y, W - 80, rowH - 16);
+          ctx.fillStyle = '#0F172A'; ctx.font = 'bold 18px "Noto Sans JP", sans-serif';
           ctx.fillText(`● ${it.partName}`, 64, y + 32);
-
-          ctx.fillStyle = '#334155';
-          ctx.font = '14px "Noto Sans JP", sans-serif';
+          ctx.fillStyle = '#334155'; ctx.font = '14px "Noto Sans JP", sans-serif';
           ctx.fillText(`違い：${(it.fact || '未入力').slice(0, 68)}`, 64, y + 62);
-          ctx.fillStyle = '#3730A3';
-          ctx.fillText(`① 最初の考察：${(it.reason || '未入力').slice(0, 64)}`, 64, y + 88);
-          ctx.fillStyle = '#065F46';
-          ctx.fillText(`② 協議後の考察：${(it.reasonAfter || '未入力').slice(0, 63)}`, 64, y + 114);
         });
-
         const a = document.createElement('a');
         a.download = `isopod_report_${appState.session.studentId}_${dt.toISOString().slice(0, 10)}.png`;
         a.href = canvas.toDataURL('image/png');
