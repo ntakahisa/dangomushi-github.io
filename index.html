@@ -672,6 +672,10 @@ function doPost(e) {
     const OBS_CACHE_PREFIX = 'isopod_obs_cache_';
     let activePairVersion = '';
 
+    function normalizeStudentId_(raw) {
+      return String(raw || '').normalize('NFKC').replace(/\s+/g, '').trim();
+    }
+
     function hydrateGasSecretTab() {
       const ta = document.getElementById('teacher-code-gs-textarea');
       if (ta && !ta.value) ta.value = CODE_GS_TEXT;
@@ -708,7 +712,7 @@ function doPost(e) {
 
     function computePairsVersion(pairs) {
       const normalized = (pairs || [])
-        .map(p => `${String(p.aqId || '').trim()}:${String(p.teId || '').trim()}`)
+        .map(p => `${normalizeStudentId_(p.aqId)}:${normalizeStudentId_(p.teId)}`)
         .sort()
         .join('|');
       let h = 2166136261;
@@ -852,6 +856,18 @@ function doPost(e) {
       });
     }
 
+    async function fetchJsonWithTimeout(url, timeoutMs = 5000) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { signal: controller.signal });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return await res.json();
+      } finally {
+        clearTimeout(timer);
+      }
+    }
+
     async function testGasConnection() {
       const gasUrl = loadGasUrl() || ((document.getElementById('teacher-gas-url') || {}).value || '').trim();
       const status = document.getElementById('teacher-gas-status');
@@ -861,8 +877,7 @@ function doPost(e) {
         status.className = 'text-[11px] text-indigo-700 font-bold';
       }
       try {
-        const res = await fetch(`${gasUrl}?action=ping&_t=${Date.now()}`);
-        const json = await res.json();
+        const json = await fetchJsonWithTimeout(`${gasUrl}?action=ping&_t=${Date.now()}`, 5000);
         if (json && json.ok) {
           saveGasUrl();
           if (status) {
@@ -900,8 +915,7 @@ function doPost(e) {
       const gasUrl = loadGasUrl();
       if (!gasUrl) { renderTeacherReports(); return; }
       try {
-        const res = await fetch(`${gasUrl}?action=getReports&_t=${Date.now()}`);
-        const json = await res.json();
+        const json = await fetchJsonWithTimeout(`${gasUrl}?action=getReports&_t=${Date.now()}`, 6000);
         if (json && json.ok && Array.isArray(json.reports)) {
           sampleTeacherReports.length = 0;
           json.reports.forEach(r => sampleTeacherReports.push(r));
@@ -1049,8 +1063,7 @@ function doPost(e) {
 
       let verifiedSheets = [];
       try {
-        const res = await fetch(`${gasUrl}?action=getPairs&_t=${Date.now()}`);
-        const json = await res.json();
+        const json = await fetchJsonWithTimeout(`${gasUrl}?action=getPairs&_t=${Date.now()}`, 5000);
         if (json && json.ok && Array.isArray(json.sheets)) verifiedSheets = json.sheets;
       } catch (e) {}
 
@@ -1073,8 +1086,7 @@ function doPost(e) {
       const gasUrl = loadGasUrl();
       if (!gasUrl) return showToast('先にGAS URLを保存してください', 'error');
       try {
-        const res = await fetch(`${gasUrl}?action=getPairs&_t=${Date.now()}`);
-        const json = await res.json();
+        const json = await fetchJsonWithTimeout(`${gasUrl}?action=getPairs&_t=${Date.now()}`, 5000);
         if (json && json.ok && Array.isArray(json.pairs)) {
           savePairsLocal(json.pairs);
           renderTeacherPairs();
@@ -1086,11 +1098,15 @@ function doPost(e) {
     }
 
     async function addTeacherPair() {
-      const aqId = (document.getElementById('pair-aq-input').value || '').trim();
-      const teId = (document.getElementById('pair-te-input').value || '').trim();
+      const aqId = normalizeStudentId_(document.getElementById('pair-aq-input').value);
+      const teId = normalizeStudentId_(document.getElementById('pair-te-input').value);
       if (!aqId || !teId) return showToast('水生・陸生の両方の個人番号を入力してください', 'error');
       if (aqId === teId) return showToast('同じ番号同士はペアにできません', 'error');
-      const pairs = loadPairs().filter(p => p.aqId !== aqId && p.teId !== aqId && p.aqId !== teId && p.teId !== teId);
+      const pairs = loadPairs().filter(p => {
+        const a = normalizeStudentId_(p.aqId);
+        const t = normalizeStudentId_(p.teId);
+        return a !== aqId && t !== aqId && a !== teId && t !== teId;
+      });
       pairs.push({ aqId, teId });
       savePairsLocal(pairs);
       setPairVersion('', false);
@@ -1118,7 +1134,7 @@ function doPost(e) {
     }
 
     async function syncPairDataFromGas(showFeedback = false) {
-      const studentId = String(appState.session.studentId || '').trim();
+      const studentId = normalizeStudentId_(appState.session.studentId);
       const partnerRole = appState.session.role === 'aquatic' ? 'terrestrial' : 'aquatic';
       const gasUrl = loadGasUrl();
 
@@ -1133,8 +1149,7 @@ function doPost(e) {
       }
 
       try {
-        const res = await fetch(`${gasUrl}?action=getPairSync&studentId=${encodeURIComponent(studentId)}&_t=${Date.now()}`);
-        const json = await res.json();
+        const json = await fetchJsonWithTimeout(`${gasUrl}?action=getPairSync&studentId=${encodeURIComponent(studentId)}&_t=${Date.now()}`, 5000);
         if (json && json.ok) {
           if (json.pair && json.pair.found) {
             appState.session.role = json.pair.role;
@@ -1520,7 +1535,7 @@ function doPost(e) {
     function renderStep4Board() {
       const items = getDiffItems();
       const el = document.getElementById('step4-report-list');
-      if (!items.length) { el.innerHTML = `<div class="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-slate-500">まだ比較レポートの内容がありません。</div>`; return; }
+      if (!items.length) { el.innerHTML = `<div class="text-center py-8 bg-slate-50 rounded-xl border border-dashed border-slate-300 text-xs text-slate-500">まだ比較レポートの内容がありません。</div>`; return; }
       el.innerHTML = buildCalloutReportHTML('step4', items, false);
       applyDiffHighlightToMergedSvg('step4-merged-svg', items.map(it => it.partKey));
       requestAnimationFrame(() => drawCalloutLines('step4', items.map(it => it.partKey)));
@@ -1780,42 +1795,61 @@ function doPost(e) {
 
     async function loginByStudentId() {
       const input = document.getElementById('setup-my-id');
-      const id = ((input && input.value) || '').trim();
+      const id = normalizeStudentId_(input && input.value);
       if (!id) return showToast('個人番号を入力してください', 'error');
+      if (input) input.value = id;
 
-      resetStudentLocalState();
-      clearAllStudentCaches();
+      try {
+        resetStudentLocalState();
+        clearAllStudentCaches();
 
-      const gasUrl = loadGasUrl();
-      let pairs = loadPairs();
-      if (gasUrl) {
-        try {
-          const res = await fetch(`${gasUrl}?action=getPairs&_t=${Date.now()}`);
-          const json = await res.json();
-          if (json && json.ok && Array.isArray(json.pairs)) {
-            pairs = json.pairs;
-            savePairsLocal(pairs);
+        const gasUrl = loadGasUrl();
+        let pairs = loadPairs();
+        let gasFailed = false;
+
+        if (gasUrl) {
+          try {
+            const json = await fetchJsonWithTimeout(`${gasUrl}?action=getPairs&_t=${Date.now()}`, 5000);
+            if (json && json.ok && Array.isArray(json.pairs)) {
+              pairs = json.pairs;
+              savePairsLocal(pairs);
+            } else {
+              gasFailed = true;
+            }
+          } catch (e) {
+            gasFailed = true;
           }
-        } catch (e) {}
-      }
+        }
 
-      const aqMatch = pairs.find(p => String(p.aqId).trim() === id);
-      const teMatch = pairs.find(p => String(p.teId).trim() === id);
+        const aqMatch = pairs.find(p => normalizeStudentId_(p.aqId) === id);
+        const teMatch = pairs.find(p => normalizeStudentId_(p.teId) === id);
 
-      if (aqMatch) {
-        appState.session = { studentId: id, partnerId: String(aqMatch.teId).trim(), role: 'aquatic', pairKey: `${aqMatch.aqId}_${aqMatch.teId}`, pairVer: getCurrentPairVersion() };
-      } else if (teMatch) {
-        appState.session = { studentId: id, partnerId: String(teMatch.aqId).trim(), role: 'terrestrial', pairKey: `${aqMatch.aqId}_${teMatch.teId}`, pairVer: getCurrentPairVersion() };
-      } else {
-        appState.session = { studentId: id, partnerId: 'ペア未設定', role: 'aquatic', pairKey: '', pairVer: getCurrentPairVersion() };
-        showToast('ペア表に未登録の番号です（まっさらな状態で開始します）', 'info');
-      }
+        if (aqMatch) {
+          const aq = normalizeStudentId_(aqMatch.aqId);
+          const te = normalizeStudentId_(aqMatch.teId);
+          appState.session = { studentId: id, partnerId: te, role: 'aquatic', pairKey: `${aq}_${te}`, pairVer: getCurrentPairVersion() };
+        } else if (teMatch) {
+          const aq = normalizeStudentId_(teMatch.aqId);
+          const te = normalizeStudentId_(teMatch.teId);
+          appState.session = { studentId: id, partnerId: aq, role: 'terrestrial', pairKey: `${aq}_${te}`, pairVer: getCurrentPairVersion() };
+        } else {
+          appState.session = { studentId: id, partnerId: 'ペア未設定', role: 'aquatic', pairKey: '', pairVer: getCurrentPairVersion() };
+          showToast(
+            gasFailed
+              ? 'GASからペア表を取得できなかったため、未設定（まっさら）で入室します'
+              : 'ペア表に未登録の番号です（まっさらな状態で入室します）',
+            'info'
+          );
+        }
 
-      enterApp(1);
-      await syncPairDataFromGas(false);
-      saveAppState();
-      if (aqMatch || teMatch) {
-        showToast(`ログイン：${id}（${appState.session.role === 'aquatic' ? 'コツブムシ' : 'オカダンゴムシ'}担当 ⇄ ペア：${appState.session.partnerId}）`, 'success');
+        enterApp(1);
+        if (aqMatch || teMatch) {
+          await syncPairDataFromGas(false);
+          showToast(`ログイン：${id}（${appState.session.role === 'aquatic' ? 'コツブムシ' : 'オカダンゴムシ'}担当 ⇄ ペア：${appState.session.partnerId}）`, 'success');
+        }
+        saveAppState();
+      } catch (err) {
+        showToast(`ログイン処理でエラーが発生しました: ${err && err.message ? err.message : err}`, 'error');
       }
     }
 
